@@ -2431,13 +2431,23 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     for (const k of keys) { r -= w[k]; if (r < 0) return k; }
     return keys[0];
   }
-  // Every visit deals a fresh painting; explicit URL params (?lugar ?estacion ?clima ?seed) override it.
+  // Every visit deals a fresh painting (avoiding repeating the previous place on F5);
+  // explicit URL params (?lugar ?estacion ?clima ?seed) still override it.
   const qPlace = IDS.indexOf(qs.get('lugar'));
   const qWx = qs.get('clima') === 'nieve' ? 'lluvia' : qs.get('clima');
   const qSeason = SEASONS.includes(qs.get('estacion')) ? qs.get('estacion') : qs.get('clima') === 'nieve' ? 'invierno' : null;
   const bootSeason = qSeason || SEASONS[rnd(SEASONS.length)];
+  function pickInitialPlace() {
+    if (qPlace >= 0) return qPlace;
+    let prev = -1;
+    try { const v = sessionStorage.getItem('folio-last-place'); if (v !== null) prev = +v; } catch (e) {}
+    const pool = IDS.map((_, i) => i).filter(i => i !== prev);
+    const chosen = pool.length ? pool[rnd(pool.length)] : rnd(IDS.length);
+    try { sessionStorage.setItem('folio-last-place', String(chosen)); } catch (e) {}
+    return chosen;
+  }
   const st = {
-    place: qPlace >= 0 ? qPlace : rnd(IDS.length),
+    place: pickInitialPlace(),
     season: bootSeason,
     weather: DAY_WX.includes(qWx) ? qWx : pickWeather(bootSeason),
     theme: THEMES.includes(qs.get('tema')) ? qs.get('tema') : (THEMES.includes(store.get('folio-theme')) ? store.get('folio-theme') : 'auto'),
@@ -2970,11 +2980,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     stampPostmark(placeChanged);
   }
   function persist() {
-    if (EMBED) return;
-    const u = new URL(location.href);
-    u.searchParams.set('lugar', IDS[st.place]); u.searchParams.set('estacion', st.season); u.searchParams.set('clima', st.weather);
-    u.searchParams.set('seed', st.seeds[st.place]);
-    try { history.replaceState(null, '', u); } catch (e) {}
+    // Keep the address bar clean so pressing F5 always deals a fresh random painting.
+    // Remember the last shown place in sessionStorage so consecutive reloads don't repeat it.
+    try { sessionStorage.setItem('folio-last-place', String(st.place)); } catch (e) {}
+    if (!EMBED && location.search) {
+      try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
+    }
   }
 
   const panel = $('#scene-panel'), trigger = $('#scene-trigger');

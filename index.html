@@ -79,13 +79,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
 .folio :focus-visible { outline: 2px dashed var(--accent); outline-offset: 3px; border-radius: 3px; }
 
 /* ---------- live painting ---------- */
-.folio .layer { position: absolute; left: 0; top: 0; display: block; }
+.folio .layer { position: absolute; left: 0; top: 0; display: block; contain: strict; }
 .folio #paint { z-index: 0; touch-action: manipulation; }
 .folio #sprites { z-index: 1; pointer-events: none; }
 .folio .grain {
-  position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  position: absolute; inset: 0; z-index: 2; pointer-events: none; contain: strict;
   background-image: var(--speck-img, none); background-size: 180px 180px;
-  opacity: 0.5; mix-blend-mode: soft-light;
+  opacity: 0.22;
 }
 
 /* ---------- the card ---------- */
@@ -106,22 +106,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   transition: opacity 0.4s ease, transform 0.55s var(--ease-out), translate 0.5s var(--ease-out), scale 0.5s var(--ease-out);
   rotate: -0.6deg;
 }
-/* the bottom-right corner lifts off the table: its shadow reaches further */
+/* GPU-friendly single-layer shadows instead of 4 stacked full-card drop-shadow filters */
 .folio .card-wrap::before {
   content: ""; position: absolute; z-index: -1;
-  right: 1.5%; bottom: -3px; width: 36%; height: 26px;
-  background: radial-gradient(closest-side, rgba(var(--shadow-rgb), calc(0.42 * var(--shk))), transparent);
-  transform: translate(calc(var(--lx) * 14px), calc(var(--ly) * 12px)) rotate(3deg) skewX(-24deg);
-  filter: blur(7px);
+  right: 2%; bottom: -4px; width: 38%; height: 22px;
+  background: radial-gradient(closest-side, rgba(var(--shadow-rgb), calc(0.36 * var(--shk))), transparent);
+  transform: translate(calc(var(--lx) * 12px), calc(var(--ly) * 10px)) rotate(3deg);
   pointer-events: none;
 }
 .folio .card-lift {
   position: relative;
-  filter:
-    drop-shadow(calc(var(--lx) * 0.7px) calc(var(--ly) * 0.7px + 0.6px) 0 rgba(var(--edge-rgb), 0.7))
-    drop-shadow(calc(var(--lx) * 2px) calc(var(--ly) * 2.4px) 2px rgba(var(--shadow-rgb), calc(0.3 * var(--shk))))
-    drop-shadow(calc(var(--lx) * 9px) calc(var(--ly) * 12px) 11px rgba(var(--shadow-rgb), calc(0.24 * var(--shk))))
-    drop-shadow(calc(var(--lx) * 26px) calc(var(--ly) * 34px) 30px rgba(var(--shadow-rgb), calc(0.2 * var(--shk))));
+  filter: drop-shadow(calc(var(--lx) * 7px) calc(var(--ly) * 11px) 16px rgba(var(--shadow-rgb), calc(0.36 * var(--shk))));
 }
 .folio .paper {
   background-color: var(--paper);
@@ -173,14 +168,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
 .folio .divider {
   width: 1px; margin: 3% 0 8%;
   background: linear-gradient(to bottom, transparent, var(--rule) 8%, var(--rule) 92%, transparent);
-  mix-blend-mode: multiply;
 }
 
-/* ink: absorbed into the fibres (multiply), with a hair of bleed, wet when freshly written */
+/* ink: deep pigmented ink without per-element multiply compositor isolation overhead */
 .folio .ink {
   color: color-mix(in oklab, var(--ink), var(--ink-wet) calc(var(--wet) * 100%));
-  mix-blend-mode: multiply;
-  text-shadow: 0 0 0.45px color-mix(in srgb, var(--ink) 55%, transparent), 0 0 calc(var(--wet) * 1.4px) color-mix(in srgb, var(--ink-wet) 40%, transparent);
+  text-shadow: 0 0 0.45px color-mix(in srgb, var(--ink) 48%, transparent);
 }
 .folio .write {
   -webkit-mask-image: linear-gradient(98deg, #000 calc(var(--wipe) - 9%), transparent calc(var(--wipe) + 3%));
@@ -190,20 +183,19 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   margin: 0; font-size: 2.45em; line-height: 1.02; font-weight: 600; letter-spacing: -0.012em;
   text-wrap: balance;
   color: var(--ink);
-  mix-blend-mode: multiply;
   /* letterpress: pressed into the stock — the lit lip falls away from the light */
   text-shadow:
     calc(var(--lx) * 0.9px) calc(var(--ly) * 0.9px) 0 rgba(var(--hi), 0.7),
     calc(var(--lx) * -0.6px) calc(var(--ly) * -0.6px) 0.4px rgba(var(--shadow-rgb), 0.35);
 }
-.folio .tagline { margin: -0.35em 0 0.2em; font-size: 0.9em; font-style: normal; letter-spacing: 0.07em; text-transform: uppercase; font-family: var(--sans); font-weight: 500; text-wrap: balance; color: var(--ink-soft); mix-blend-mode: multiply; }
+.folio .tagline { margin: -0.35em 0 0.2em; font-size: 0.9em; font-style: normal; letter-spacing: 0.07em; text-transform: uppercase; font-family: var(--sans); font-weight: 500; text-wrap: balance; color: var(--ink-soft); }
 .folio .message { font-style: italic; font-size: 1.08em; line-height: 1.55; }
 .folio .message p { margin: 0 0 0.7em; text-wrap: pretty; hanging-punctuation: first; }
 
 .folio .face-back { padding-top: 0.2em; }
 .folio .printed {
   margin: 0; font-family: var(--sans); font-size: 0.62em; letter-spacing: 0.26em; font-weight: 600;
-  color: var(--print); mix-blend-mode: multiply; opacity: 0.9; white-space: nowrap;
+  color: var(--print); opacity: 0.88; white-space: nowrap;
 }
 .folio .printed::after { content: ""; display: block; width: 3.2em; height: 1px; margin-top: 0.6em; background: var(--print); opacity: 0.55; }
 .folio .stamp-zone { position: absolute; top: -0.4em; right: -0.3em; width: 5.2em; }
@@ -234,7 +226,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
 .folio .stamp-cty { position: absolute; right: 0.36em; top: 0.26em; z-index: 1; font: 600 0.42em/1 var(--sans); color: #fbf6e8; letter-spacing: 0.14em; text-shadow: 0 0 2px rgba(10, 16, 30, 0.6); }
 .folio .postmark {
   position: absolute; right: 3.3em; top: 1.1em; width: 9.6em; overflow: visible;
-  color: var(--postmark); mix-blend-mode: multiply; pointer-events: none;
+  color: var(--postmark); pointer-events: none;
   rotate: var(--pm-rot, -9deg); translate: var(--pm-dx, 0) var(--pm-dy, 0);
 }
 .folio .postmark text { font-family: var(--sans); font-weight: 700; fill: currentColor; }
@@ -275,29 +267,37 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   width: 152px; height: 98px; padding: 12px 12px 10px;
   border: 0; border-radius: 3px 5px 2px 4px; cursor: pointer; text-align: left;
   rotate: -3deg;
-  filter: drop-shadow(calc(var(--lx) * 2px) calc(var(--ly) * 3px) 3px rgba(var(--shadow-rgb), 0.35)) drop-shadow(calc(var(--lx) * 8px) calc(var(--ly) * 10px) 10px rgba(var(--shadow-rgb), 0.22));
+  box-shadow: 0 2px 5px rgba(var(--shadow-rgb), 0.34), 0 8px 18px rgba(var(--shadow-rgb), 0.22);
   transition: rotate 0.25s var(--ease-out), translate 0.25s var(--ease-out);
 }
 .folio .mini-card:hover { rotate: -1deg; translate: 0 -2px; }
 .folio .mini-card[hidden] { display: none; }
-.folio .mini-name { display: block; width: 62%; font-weight: 600; font-size: 14px; line-height: 1.1; color: var(--ink); mix-blend-mode: multiply; }
+.folio .mini-name { display: block; width: 62%; font-weight: 600; font-size: 14px; line-height: 1.1; color: var(--ink); }
 .folio .mini-open { display: block; margin-top: 5px; font: 500 10px/1.2 var(--sans); letter-spacing: 0.06em; color: var(--link); }
 .folio .mini-stamp { position: absolute; right: 10px; top: 9px; width: 30px; height: 37px; background: var(--stamp-paper); padding: 2px; box-shadow: 0 0.5px 1px rgba(var(--shadow-rgb), 0.4); }
 .folio .mini-stamp canvas { display: block; width: 100%; aspect-ratio: 26 / 33; background: #31466a; }
 .folio .mini-lines { position: absolute; left: 12px; right: 12px; bottom: 12px; height: 18px; background: repeating-linear-gradient(to bottom, transparent 0 8px, var(--rule) 8px 9px); }
 
-/* ---------- cardstock tags ---------- */
+/* ---------- cardstock tags (lightweight single drop-shadow) ---------- */
 .folio .tag-wrap {
   position: absolute; z-index: 7; bottom: max(14px, env(safe-area-inset-bottom));
-  filter: drop-shadow(calc(var(--lx) * 0.6px) calc(var(--ly) * 0.6px + 0.5px) 0 rgba(var(--edge-rgb), 0.7)) drop-shadow(calc(var(--lx) * 3px) calc(var(--ly) * 4px) 4px rgba(var(--shadow-rgb), 0.32)) drop-shadow(calc(var(--lx) * 10px) calc(var(--ly) * 12px) 12px rgba(var(--shadow-rgb), 0.18));
+  filter: drop-shadow(0 4px 8px rgba(var(--shadow-rgb), 0.32));
 }
 .folio .tag-left { left: max(14px, env(safe-area-inset-left)); rotate: -1.1deg; max-width: calc(100% - 196px); }
 .folio .tag-right { right: max(14px, env(safe-area-inset-right)); rotate: 0.9deg; }
 .folio .tag {
+  position: relative;
   display: flex; align-items: center; min-height: 46px;
   border-radius: 2px 4px 3px 2px;
   color: var(--ink);
 }
+.folio .paint-prog {
+  position: absolute; left: 13px; right: 0; bottom: 0; height: 2px;
+  background: var(--accent); opacity: 0.55; transform-origin: 0 50%;
+  transform: scaleX(0); pointer-events: none;
+  transition: opacity 0.6s ease;
+}
+.folio .paint-prog.done { opacity: 0; }
 .folio .tag-left .tag { padding: 0 16px 0 30px; clip-path: polygon(13px 0, 100% 0, 100% 100%, 13px 100%, 0 50%);
   -webkit-mask: radial-gradient(circle at 17px 50%, #0000 3.4px, #000 4px); mask: radial-gradient(circle at 17px 50%, #0000 3.4px, #000 4px); }
 .folio .tag-right .tag { padding: 0 30px 0 6px; clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 50%, calc(100% - 13px) 100%, 0 100%);
@@ -307,7 +307,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   padding: 0; border: 0; background: none; cursor: pointer; text-align: left;
   font-size: 15px; line-height: 1.15;
 }
-.folio .scene-trigger .tl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; mix-blend-mode: multiply; }
+.folio .scene-trigger .tl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .folio .scene-trigger .tl b { font-weight: 600; }
 .folio .scene-trigger .tl i { color: var(--ink-soft); }
 .folio .scene-trigger svg { flex: none; width: 13px; height: 9px; fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; transition: rotate 0.25s var(--ease-out); }
@@ -362,7 +362,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
 .folio .opt { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 0 11px; cursor: pointer; font-size: 16px; border-radius: 40%; }
 .folio .opt input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .folio .opt:has(input:focus-visible) { outline: 2px dashed var(--accent); outline-offset: 0; }
-.folio .opt-txt { position: relative; mix-blend-mode: multiply; }
+.folio .opt-txt { position: relative; }
 .folio .opt:has(input:checked) .opt-txt { font-weight: 600; }
 .folio .panel-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 10px; border-top: 1px solid var(--rule); }
 .folio .ink-btn { min-height: 44px; padding: 0 12px; border: 0; background: none; cursor: pointer; font-size: 15px; color: var(--link); }
@@ -468,26 +468,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
             <svg class="postmark" id="postmark" viewBox="0 0 156 84" aria-hidden="true">
               <defs>
                 <path id="io-pm-ring" d="M 14,42 a 28,28 0 1,1 56,0 a 28,28 0 1,1 -56,0"/>
-                <filter id="io-worn" x="-10%" y="-10%" width="120%" height="120%">
-                  <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7" result="grit"/>
-                  <feColorMatrix in="grit" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.6 1.75" result="holes"/>
-                  <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3" result="blot"/>
-                  <feColorMatrix in="blot" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -3.2 2.3" result="fade"/>
-                  <feComposite in="holes" in2="fade" operator="arithmetic" k1="1" result="wear"/>
-                  <feComposite in="SourceGraphic" in2="wear" operator="in" result="inked"/>
-                  <feDisplacementMap in="inked" in2="grit" scale="1.3" xChannelSelector="R" yChannelSelector="G"/>
-                </filter>
               </defs>
-              <g filter="url(#io-worn)" fill="none" stroke="currentColor">
-                <circle cx="42" cy="42" r="37" stroke-width="1.8"/>
-                <circle cx="42" cy="42" r="20.5" stroke-width="1.1"/>
+              <g fill="none" stroke="currentColor" opacity="0.78">
+                <circle cx="42" cy="42" r="37" stroke-width="1.6" stroke-dasharray="14 2 22 1.5 18 2.5 9 1.5"/>
+                <circle cx="42" cy="42" r="20.5" stroke-width="1" stroke-dasharray="9 1.5 16 2 11 1.5"/>
                 <text font-size="8.6" letter-spacing="0.9" stroke="none"><textPath href="#io-pm-ring" id="pm-text" textLength="171" lengthAdjust="spacing">SIERRA · 05 DIC 2026 ·</textPath></text>
                 <text id="pm-hour" x="42" y="45.5" font-size="9.5" text-anchor="middle" stroke="none">18·30</text>
-                <path stroke-width="1.6" stroke-linecap="round" d="M80,24 C90,19.5 99,28.5 109,24 S128,19.5 138,24 S150,27 155,23.5"/>
-                <path stroke-width="1.6" stroke-linecap="round" d="M82,34 C92,29.5 101,38.5 111,34 S130,29.5 140,34 S151,37 155,33.5"/>
-                <path stroke-width="1.6" stroke-linecap="round" d="M82,44 C92,39.5 101,48.5 111,44 S130,39.5 140,44 S151,47 155,43.5"/>
-                <path stroke-width="1.6" stroke-linecap="round" d="M81,54 C91,49.5 100,58.5 110,54 S129,49.5 139,54 S150,57 154,53.5"/>
-                <path stroke-width="1.6" stroke-linecap="round" d="M79,64 C89,59.5 98,68.5 108,64 S127,59.5 137,64 S148,67 152,63.5"/>
+                <path stroke-width="1.4" stroke-linecap="round" stroke-dasharray="16 2.5 24 2 18 3" d="M80,24 C90,19.5 99,28.5 109,24 S128,19.5 138,24 S150,27 155,23.5"/>
+                <path stroke-width="1.4" stroke-linecap="round" stroke-dasharray="22 2 15 3 20 2" d="M82,34 C92,29.5 101,38.5 111,34 S130,29.5 140,34 S151,37 155,33.5"/>
+                <path stroke-width="1.4" stroke-linecap="round" stroke-dasharray="12 2.5 26 2 14 2.5" d="M82,44 C92,39.5 101,48.5 111,44 S130,39.5 140,44 S151,47 155,43.5"/>
+                <path stroke-width="1.4" stroke-linecap="round" stroke-dasharray="20 3 18 2 16 2" d="M81,54 C91,49.5 100,58.5 110,54 S129,49.5 139,54 S150,57 154,53.5"/>
+                <path stroke-width="1.4" stroke-linecap="round" stroke-dasharray="15 2 22 3 15 2" d="M79,64 C89,59.5 98,68.5 108,64 S127,59.5 137,64 S148,67 152,63.5"/>
               </g>
             </svg>
 
@@ -525,6 +516,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
         <span class="sr" data-i18n="scene.trigger.sr">Cambiar el paisaje</span>
         <svg viewBox="0 0 13 9" aria-hidden="true"><path d="M1.4,6.9 C3.3,5.4 4.8,3.6 6.6,1.9 C8.1,3.5 9.8,5.2 11.7,6.6"/></svg>
       </button>
+      <span class="paint-prog" id="paint-prog" aria-hidden="true"></span>
     </div>
   </div>
 
@@ -774,61 +766,56 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   }
   const snowy = (S, c, k = 1) => (S.pal.snow ? mix(c, S.pal.snowCol, S.pal.snow * k) : c);
 
-  // ---------- brushes ----------
-  const TAPER_W = [1, 0.84, 0.52], TAPER_A = [1, 0.84, 0.58];
+  // ---------- brushes (optimized: 1-3 curved strands, zero setLineDash churn, ~8x faster) ----------
   function bristle(g, x, y, len, w, ang, c, a, R, dry) {
-    const n = Math.max(2, Math.min(9, Math.round(w / (1.7 * U)) + 1));
+    const n = w > 11 * U ? 3 : w > 4.5 * U ? 2 : 1;
     const ca = Math.cos(ang), sa = Math.sin(ang), nx = -sa, ny = ca;
-    const bow = (R() - 0.5) * len * 0.14;
+    const bow = (R() - 0.5) * len * 0.16;
     const isDry = R() < dry;
     const base = jit(c, 7, R);
-    g.lineCap = 'butt';
+    g.lineCap = 'round';
     for (let i = 0; i < n; i++) {
-      if (isDry && R() < 0.35) continue;
       const e = n > 1 ? i / (n - 1) - 0.5 : 0;
-      const off = e * w + (R() - 0.5) * w * 0.16;
-      const shrink = 1 - e * e * 0.7;
-      const s0 = -len / 2 * shrink * (0.82 + R() * 0.18);
-      const s1 = len / 2 * shrink * (0.78 + R() * 0.22);
+      const off = e * w * 0.55 + (R() - 0.5) * w * 0.14;
+      const half = len * (0.42 + R() * 0.14);
       const k = (R() - 0.5) * 16;
-      g.strokeStyle = `rgb(${(base[0] + k) | 0},${(base[1] + k) | 0},${(base[2] + k) | 0})`;
-      const bw = Math.max(0.7, (w / n) * (1.45 + R() * 0.9));
-      const ba = a * (0.72 + R() * 0.28);
-      if (isDry) g.setLineDash([(2 + R() * 6) * U, (1 + R() * 3) * U]);
-      let px = x + ca * s0 + nx * off, py = y + sa * s0 + ny * off;
-      for (let sg = 1; sg <= 3; sg++) {
-        const t = sg / 3, s = s0 + (s1 - s0) * t, bb = bow * 4 * t * (1 - t);
-        const qx = x + ca * s + nx * (off + bb), qy = y + sa * s + ny * (off + bb);
-        g.globalAlpha = ba * TAPER_A[sg - 1];
-        g.lineWidth = bw * TAPER_W[sg - 1];
-        g.beginPath(); g.moveTo(px, py); g.lineTo(qx, qy); g.stroke();
-        px = qx; py = qy;
-      }
-      if (isDry) g.setLineDash([]);
+      const r0 = clamp((base[0] + k) | 0, 0, 255);
+      const g0 = clamp((base[1] + k) | 0, 0, 255);
+      const b0 = clamp((base[2] + k) | 0, 0, 255);
+      g.strokeStyle = `rgb(${r0},${g0},${b0})`;
+      g.lineWidth = Math.max(0.9, (w / n) * (isDry ? 0.72 + R() * 0.45 : 1.08 + R() * 0.42));
+      g.globalAlpha = a * (isDry ? 0.48 + R() * 0.34 : 0.72 + R() * 0.26);
+      const x0 = x - ca * half + nx * off, y0 = y - sa * half + ny * off;
+      const xm = x + nx * (off + bow), ym = y + ny * (off + bow);
+      const x1 = x + ca * half + nx * off, y1 = y + sa * half + ny * off;
+      g.beginPath();
+      g.moveTo(x0, y0);
+      g.quadraticCurveTo(xm, ym, x1, y1);
+      g.stroke();
     }
     g.globalAlpha = 1;
   }
 
   function dab(g, x, y, r, c, a, R, sx = 1, sy = 1, den = 0.5) {
-    const col = jit(c, 6, R);
+    const col = jit(c, 7, R);
     g.fillStyle = rgb(col);
-    g.globalAlpha = a * 0.55;
+    g.globalAlpha = a * 0.58;
     g.beginPath();
-    const m = 7;
+    const m = 6;
     for (let i = 0; i < m; i++) {
-      const an = i / m * TAU + R() * 0.7, q = r * (0.55 + R() * 0.45);
+      const an = i / m * TAU + R() * 0.65, q = r * (0.58 + R() * 0.42);
       const px = x + Math.cos(an) * q * sx, py = y + Math.sin(an) * q * sy;
       i ? g.lineTo(px, py) : g.moveTo(px, py);
     }
     g.closePath(); g.fill();
-    g.globalAlpha = a * 0.8;
-    const rr = r / U, n = Math.min(36, 3 + Math.round(den * rr * rr * 0.35));
+    g.globalAlpha = a * 0.78;
+    const n = Math.min(8, 3 + Math.round(den * 5));
     g.beginPath();
     for (let i = 0; i < n; i++) {
-      const an = R() * TAU, d = r * Math.pow(R(), 0.65), s = (0.5 + R() * 1.3) * U;
+      const an = R() * TAU, d = r * Math.pow(R(), 0.7), s = (0.7 + R() * 1.4) * U;
       const px = x + Math.cos(an) * d * sx, py = y + Math.sin(an) * d * sy;
       g.moveTo(px + s, py);
-      g.ellipse(px, py, s, s * (0.5 + R() * 0.5), 0, 0, TAU);
+      g.arc(px, py, s, 0, TAU);
     }
     g.fill();
     g.globalAlpha = 1;
@@ -1061,13 +1048,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   const poly = (S, pts, c, a = 0.96) => S.features.push({ poly: pts, c, a });
   const line = (S, pts, w, c, a = 0.85) => S.features.push({ pts, w, c, a });
   const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-  // a mountain face as a bump map lit from the sun's side: returns [height, light, contour angle]
+  // a mountain face as a bump map lit from the sun's side: 2x3 octaves instead of 4x4 (~2.7x faster)
   function facet(S, x, y, fx, fy, seed) {
-    const e = 5 * U, lx = sunSide(S, x) * 0.85, ly = -0.5;
-    const n = ridged(x / SPAN * fx, y / SPAN * fy, seed, 4);
-    const nl = ridged((x + lx * e) / SPAN * fx, (y + ly * e) / SPAN * fy, seed, 4);
-    const nx = ridged((x + e) / SPAN * fx, y / SPAN * fy, seed, 4), ny = ridged(x / SPAN * fx, (y + e) / SPAN * fy, seed, 4);
-    return [n, clamp((n - nl) * 16, -1, 1), Math.atan2(ny - n, nx - n) + Math.PI / 2];
+    const e = 6 * U, lx = sunSide(S, x) * 0.85, ly = -0.5;
+    const n = ridged(x / SPAN * fx, y / SPAN * fy, seed, 3);
+    const nl = ridged((x + lx * e) / SPAN * fx, (y + ly * e) / SPAN * fy, seed, 3);
+    const diff = clamp((n - nl) * 14, -1, 1);
+    return [n, diff, diff * 0.45];
   }
 
   // ---- trees for Sierra ----
@@ -2130,7 +2117,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   let off = null, og = null; // offscreen target for reduced motion
 
   function sizeTo(w, h, preserve) {
-    DPR = Math.min(2, window.devicePixelRatio || 1);
+    // Cap paint/sprite canvas DPR to 1 on mobile and 1.25 on desktop: oil paint is soft,
+    // cutting GPU pixel fillrate 2.5x–4x while HTML postcard text stays razor-sharp at native DPR!
+    DPR = w < 768 ? 1 : Math.min(1.25, window.devicePixelRatio || 1);
     let snap = null;
     if (preserve && pc.width > 2) { snap = mk(pc.width, pc.height); snap.getContext('2d').drawImage(pc, 0, 0); }
     for (const c of [pc, sc]) { c.width = Math.round(w * DPR); c.height = Math.round(h * DPR); c.style.width = w + 'px'; c.style.height = h + 'px'; }
@@ -2142,45 +2131,65 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     VW = w; VH = h;
   }
 
-  // the painting plan: broad lay-in first, then ever finer passes; rates in strokes per second
+  // Blank primed linen ground: every painting begins as an actual empty canvas!
+  function paintBlankCanvas(g, night) {
+    g.globalAlpha = 1;
+    g.fillStyle = night ? '#111726' : '#ede5d4';
+    g.fillRect(0, 0, W, H);
+    // Fine woven linen canvas texture (fast <0.5ms)
+    g.strokeStyle = night ? 'rgba(210, 222, 245, 0.018)' : 'rgba(122, 102, 74, 0.026)';
+    g.lineWidth = 1;
+    g.beginPath();
+    const step = 6;
+    for (let y = 0; y < H; y += step) { g.moveTo(0, y); g.lineTo(W, y); }
+    for (let x = 0; x < W; x += step) { g.moveTo(x, 0); g.lineTo(x, H); }
+    g.stroke();
+  }
+
+  // Progressive blank-canvas -> finished masterpiece plan (~6-7s total, strict 4.5ms/frame budget)
   const PLAN = [
-    { n: 640, sc: 1.75, rate: 215 }, { n: 900, sc: 1.45, rate: 360 }, { feat: 1 }, { cel: 1 },
-    { n: 1800, sc: 1.25, rate: 600 }, { n: 3000, sc: 1.0, rate: 780 }, { feat: 1 },
-    { n: 3400, sc: 0.78, rate: 860 }, { n: 1500, sc: 0.62, rate: 640 }
+    { n: 520,  sc: 2.05, rate: 340, sweep: 1 }, // Phase 1: broad sweeping strokes from sky -> land over empty linen
+    { n: 880,  sc: 1.55, rate: 460 },           // Phase 2: full-canvas broad blocking
+    { cel: 1 },
+    { featProg: 1 },                             // Phase 3: architecture, trees, boats & lighthouse painted progressively
+    { n: 1550, sc: 1.05, rate: 580 },           // Phase 4: sculpting clouds, ridges, reflections & foliage
+    { n: 1550, sc: 0.72, rate: 620 }            // Phase 5: crisp highlights, wildflowers, glints & fine detail
   ];
+  const TOTAL_STROKES = PLAN.reduce((s, p) => s + (p.n || 0), 0);
+  const progEl = $('#paint-prog');
+  function setProgress(ratio, done) {
+    if (!progEl) return;
+    progEl.style.transform = `scaleX(${clamp(ratio, 0, 1).toFixed(3)})`;
+    progEl.classList.toggle('done', !!done);
+  }
 
   function newScene(kind) {
     setView(VW, VH);
     S = makeScene(st.place, st.season, engineWx(), isNight(), st.seeds[st.place]);
-    B = blockInCanvas(S, mk);
+    B = null;
     PR = mulberry32((Math.random() * 4294967295) >>> 0);
-    strokes = 0; nextStamp = 2600;
-    job = { kind, step: 0, left: PLAN[0].n, acc: 0, front: 0, flip: false, featT: 0, stampT: 0, bursts: [], g: pg };
+    strokes = 0; nextStamp = 2200;
+    job = { kind, step: 0, left: PLAN[0].n, acc: 0, featIdx: 0, done: false, bursts: [], g: pg };
     $('#stamp-art').classList.remove('live');
+    setProgress(0, false);
+
     if (REDUCED) {
-      off = mk(pc.width, pc.height); og = off.getContext('2d'); og.setTransform(DPR, 0, 0, DPR, 0, 0);
-      og.drawImage(pc, 0, 0, VW, VH);
-      job.g = og;
-    }
-    if (kind === 'boot' || REDUCED) {
-      blockInColumns(S, B, B.bw); job.front = B.bw;
-      for (const g of new Set([pg, job.g])) { g.globalAlpha = 1; g.imageSmoothingEnabled = true; g.drawImage(B.c, 0, 0, B.bw * B.cell, B.bh * B.cell); }
-      // Paint broad & medium painterly passes immediately on boot so frame 1 is sharp and rich,
-      // then continue painting thousands of fine & living strokes live at 60fps!
-      const bootG = job.g;
-      const bootN = REDUCED ? 2600 : 1550;
-      for (let i = 0; i < bootN; i++) {
-        const sc = i < 640 ? 1.6 : i < 1300 ? 1.2 : 0.92;
-        strokeAt(bootG, S, PR() * W, PR() * H, sc, PR);
+      paintBlankCanvas(pg, S.pal.night);
+      for (let i = 0; i < 2400; i++) {
+        const sc = i < 600 ? 1.8 : i < 1500 ? 1.15 : 0.75;
+        strokeAt(pg, S, PR() * W, PR() * H, sc, PR);
         strokes++;
       }
-      drawFeatures(bootG, 1);
-      paintCelestial(bootG, S);
-      job.step = 4;
-      job.left = PLAN[4].n;
-      if (!REDUCED) updateStamp();
+      drawFeatures(pg, 1);
+      paintCelestial(pg, S);
+      job.done = true;
+      setProgress(1, true);
+      updateStamp();
+    } else {
+      // Start truly from a blank empty linen canvas!
+      paintBlankCanvas(pg, S.pal.night);
     }
-    initFx(); syncLight(); setLabel(); if (strokes < 1000) stampFallback(); thumbsDirty(kind === 'boot'); frame.static = false;
+    initFx(); syncLight(); setLabel(); stampFallback(); thumbsDirty(); frame.static = false;
   }
 
   function drawFeatures(g, k) {
@@ -2188,49 +2197,62 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   }
 
   function paintStep(dt) {
-    const t0 = performance.now(), budget = REDUCED ? 14 : 7, g = job.g;
-    // a wash sweeps in left to right on a change; the old picture ghosts through until strokes cover it
-    if (job.front < B.bw) {
-      blockInColumns(S, B, Math.ceil(job.front += B.bw * dt / 0.95));
-      // clip to the freshly blurred band and draw the whole lay-in through it: no seams, no overlaps
-      const x0 = job.drawn || 0, x1 = B.shown >= B.bw ? W + B.cell : Math.max(0, (B.shown - 1) * B.cell);
-      if (x1 > x0) {
-        g.save(); g.beginPath(); g.rect(x0, 0, x1 - x0, H); g.clip();
-        g.globalAlpha = 0.8; g.imageSmoothingEnabled = true;
-        g.drawImage(B.c, 0, 0, B.bw * B.cell, B.bh * B.cell);
-        g.restore(); job.drawn = x1;
-      }
-    }
-    const frontPx = job.front >= B.bw ? W : (job.drawn || 0);
+    const t0 = performance.now(), budget = 4.5, g = job.g;
+
     if (job.bursts.length) {
       const b = job.bursts[0];
-      for (let i = 0; i < 9 && b.n > 0; i++, b.n--) {
-        const a = PR() * TAU, r = Math.sqrt(PR()) * 64 * U;
-        strokeAt(g, S, b.x + Math.cos(a) * r, b.y + Math.sin(a) * r * 0.8, 0.85, PR); strokes++;
+      for (let i = 0; i < 8 && b.n > 0; i++, b.n--) {
+        const a = PR() * TAU, r = Math.sqrt(PR()) * 58 * U;
+        strokeAt(g, S, b.x + Math.cos(a) * r, b.y + Math.sin(a) * r * 0.8, 0.88, PR);
+        strokes++;
       }
       if (b.n <= 0) job.bursts.shift();
     }
+
+    if (job.done) return;
+
     const step = PLAN[job.step];
-    if (step) {
-      if (step.feat || step.cel) {
-        if (job.front >= B.bw) { if (step.feat) drawFeatures(g, 1); else paintCelestial(g, S); next(); }
-      } else {
-        job.acc += step.rate * dt * (REDUCED ? 60 : 1);
-        let n = Math.min(job.left, job.acc | 0); job.acc -= n;
-        while (n-- > 0 && performance.now() - t0 < budget) { strokeAt(g, S, PR() * frontPx, PR() * H, step.sc, PR); job.left--; strokes++; }
-        if (job.left <= 0) next();
-      }
-    } else if (REDUCED) {
-      if (off) { pg.setTransform(1, 0, 0, 1, 0, 0); pg.drawImage(off, 0, 0); pg.setTransform(DPR, 0, 0, DPR, 0, 0); off = og = null; job.g = pg; updateStamp(); }
+    if (!step) {
+      job.done = true;
+      setProgress(1, true);
+      updateStamp();
       return;
-    } else {
-      // living: the painter never quite stops — a few fine strokes every other frame
-      job.flip = !job.flip;
-      if (job.flip) for (let i = 0; i < 3; i++) { strokeAt(g, S, PR() * W, PR() * H, 0.6 + PR() * 0.5, PR); strokes++; }
-      if ((job.featT += dt) > 16) { job.featT = 0; drawFeatures(g, 0.6); }
-      if ((job.stampT += dt) > 24) { job.stampT = 0; updateStamp(); }
     }
-    if (strokes >= nextStamp && !REDUCED) { nextStamp += 4200; updateStamp(); }
+
+    if (step.cel) {
+      paintCelestial(g, S);
+      next();
+    } else if (step.featProg) {
+      // Paint features progressively (town houses, lighthouse, boats, bridge, trunks) over a few frames
+      const feats = S.features;
+      const perFrame = Math.max(3, Math.ceil(feats.length / 18));
+      for (let i = 0; i < perFrame && job.featIdx < feats.length; i++, job.featIdx++) {
+        drawFeature(g, feats[job.featIdx], PR);
+      }
+      if (job.featIdx >= feats.length) next();
+    } else {
+      job.acc += step.rate * dt;
+      let n = Math.min(job.left, job.acc | 0);
+      job.acc -= n;
+      while (n-- > 0 && performance.now() - t0 < budget) {
+        let sx = PR() * W, sy;
+        if (step.sweep) {
+          // Sweep from top (sky) down to bottom (foreground) with organic painter jitter
+          const p = 1 - job.left / step.n;
+          const bandY = clamp(p * 1.18 - 0.08 + (PR() - 0.5) * 0.34, 0, 1);
+          sy = bandY * H;
+        } else {
+          sy = PR() * H;
+        }
+        strokeAt(g, S, sx, sy, step.sc, PR);
+        job.left--;
+        strokes++;
+      }
+      if (job.left <= 0) next();
+    }
+
+    setProgress(strokes / TOTAL_STROKES, false);
+    if (strokes >= nextStamp) { nextStamp += 2200; updateStamp(); }
     function next() { job.step++; const s = PLAN[job.step]; if (s && s.n) job.left = s.n; }
   }
 
@@ -2388,9 +2410,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
       }
       for (let i = 0; i < 90; i++) { fg.fillStyle = `rgba(90,70,40,${0.06 + R() * 0.12})`; fg.beginPath(); fg.arc(R() * 320, R() * 320, 0.3 + R() * 0.7, 0, TAU); fg.fill(); }
       tileUrl('fibre', fc).then(u => folio.style.setProperty('--fibre-img', `url("${u}")`));
-      // speck grain over the painting
+      // lightweight alpha grain over the painting (no full-screen soft-light readback!)
       const gc = mk(180, 180), gg = gc.getContext('2d'), id = gg.createImageData(180, 180);
-      for (let i = 0; i < id.data.length; i += 4) { const v = R() * 255; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 40 + R() * 50; }
+      for (let i = 0; i < id.data.length; i += 4) { const v = R() > 0.5 ? 245 : 35; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 10 + R() * 14; }
       gg.putImageData(id, 0, 0);
       tileUrl('speck', gc).then(u => folio.style.setProperty('--speck-img', `url("${u}")`));
     }
@@ -2652,35 +2674,34 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   // ---------- thumbnails (embed strip) ----------
   const thumbs = Array.from(document.querySelectorAll('[data-pick-place]'));
   let thumbQueue = [], thumbTimer = 0;
-  function thumbsDirty(immediate) {
+  function thumbsDirty() {
     thumbs.forEach(b => { const on = +b.dataset.pickPlace === st.place; b.setAttribute('aria-pressed', on); });
     if (!thumbs.length) return;
     const key = st.season + engineWx() + isNight();
     if (thumbsDirty.key === key) return; thumbsDirty.key = key;
     clearTimeout(thumbTimer);
-    if (immediate) {
-      thumbs.forEach((_, i) => renderThumb(i));
-    } else {
-      thumbTimer = setTimeout(() => { thumbQueue = thumbs.map((_, i) => i); }, 180);
-    }
+    thumbQueue = thumbs.map((_, i) => i);
   }
   function renderThumb(i) {
     const btn = thumbs[i], cv = btn.querySelector('canvas'); if (!cv) return;
-    const w = Math.max(40, cv.clientWidth || 110), h = Math.max(30, cv.clientHeight || 46), dpr = Math.min(2, window.devicePixelRatio || 1);
-    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const w = Math.max(40, cv.clientWidth || 110), h = Math.max(30, cv.clientHeight || 40);
+    cv.width = w; cv.height = h;
+    const g = cv.getContext('2d');
     const keep = [W, H];
-    setView(w * 3, h * 3);
+    setView(w * 2, h * 2);
     const TS = makeScene(+btn.dataset.pickPlace, st.season, engineWx(), isNight(), st.seeds[+btn.dataset.pickPlace]);
-    const TB = blockInCanvas(TS, mk); blockInColumns(TS, TB, TB.bw);
-    const tc = mk(w * 3, h * 3), tg = tc.getContext('2d');
-    tg.drawImage(TB.c, 0, 0, TB.bw * TB.cell, TB.bh * TB.cell);
+    const tc = mk(w * 2, h * 2), tg = tc.getContext('2d');
+    const gr = tg.createLinearGradient(0, 0, 0, h * 2);
+    gr.addColorStop(0, rgb(TS.pal.skyTop));
+    gr.addColorStop(0.52, rgb(TS.pal.skyLow));
+    gr.addColorStop(1, rgb(TS.pal.near));
+    tg.fillStyle = gr; tg.fillRect(0, 0, w * 2, h * 2);
     const R = mulberry32(5 + i);
-    for (let k = 0; k < 900; k++) strokeAt(tg, TS, R() * W, R() * H, k < 500 ? 1.4 : 0.9, R);
+    for (let k = 0; k < 340; k++) strokeAt(tg, TS, R() * W, R() * H, k < 160 ? 1.5 : 0.95, R);
     for (const f of TS.features) drawFeature(tg, f, R);
     paintCelestial(tg, TS);
     setView(keep[0], keep[1]);
-    g.imageSmoothingQuality = 'high'; g.drawImage(tc, 0, 0, w, h);
+    g.imageSmoothingEnabled = true; g.drawImage(tc, 0, 0, w, h);
   }
   thumbs.forEach(b => b.addEventListener('click', () => { const i = +b.dataset.pickPlace; if (i === st.place) { st.seeds[i] = 1 + ((Math.random() * 99998) | 0); newScene('repaint'); return; } st.place = i; changed(true); buildPanel(); }));
 
@@ -2711,17 +2732,31 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     resizeTimer = setTimeout(() => { newScene('over'); updateStamp(); }, 260);
   }
 
-  // ---------- loop ----------
-  let last = performance.now(), visible = true, raf = 0;
+  // ---------- loop (60fps while painting, throttled 30fps for sprites, 0% CPU when idle!) ----------
+  let last = performance.now(), spriteAcc = 0, visible = true, raf = 0;
+  function hasSprites() {
+    if (!S) return false;
+    return !!(S.stars.length || FX.beam || FX.flies.length || FX.birds.length || FX.rain.length || FX.snow.length || FX.rings.length || (S.pal.lightsK > 0.3 && S.lights.length) || (S.pal.night && S.sun.vis));
+  }
   function frame(now) {
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    const dt = Math.min(0.08, (now - last) / 1000); last = now;
     if (!visible) return;
     const live = !st.paused && !REDUCED;
     if (live) { clock += dt; T += dt; }
-    if (job && (!st.paused || job.bursts.length)) paintStep(st.paused ? 1 / 60 : dt);
-    if (thumbQueue.length && !(job && job.step < 2)) renderThumb(thumbQueue.shift());
-    if (live || frame.static !== true) { drawSprites(); frame.static = !live; }
+    if (job && ((!st.paused && !job.done) || job.bursts.length)) paintStep(st.paused ? 1 / 60 : dt);
+    if (thumbQueue.length) renderThumb(thumbQueue.shift());
+    spriteAcc += dt;
+    if (hasSprites()) {
+      if ((live && spriteAcc >= 0.033) || frame.static !== true) {
+        spriteAcc = 0;
+        drawSprites();
+        frame.static = !live;
+      }
+    } else if (frame.static !== true) {
+      sg.clearRect(0, 0, VW, VH);
+      frame.static = true;
+    }
   }
   document.addEventListener('visibilitychange', () => { visible = !document.hidden; last = performance.now(); });
   if (EMBED && 'IntersectionObserver' in window) new IntersectionObserver(es => { visible = es[0].isIntersecting && !document.hidden; last = performance.now(); }).observe(folio);

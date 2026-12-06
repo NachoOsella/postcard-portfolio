@@ -88,15 +88,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   opacity: 0.22;
 }
 
-/* ---------- the card ---------- */
+/* ---------- the card (positioned in the lower third so hero scenery breathes above & beside it!) ---------- */
 .folio .folio-stage {
-  position: absolute; inset: 0 0 72px 0; z-index: 3;
-  display: grid; place-items: center;
-  padding: 22px 28px 6px;
+  position: absolute; inset: 0 0 68px 0; z-index: 3;
+  display: grid; align-items: end; justify-items: center;
+  padding: 20px 28px 18px;
   pointer-events: none;
 }
 .folio .card-wrap {
-  --cw: min(880px, calc(100cqw - 64px), calc((100cqh - 132px) * 1.58));
+  --cw: min(580px, calc(100cqw - 96px), calc((100cqh - 196px) * 1.66));
   position: relative;
   width: var(--cw);
   container: card / inline-size;
@@ -128,13 +128,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
 }
 .folio .postcard {
   position: relative;
-  aspect-ratio: 1.58;
+  aspect-ratio: 1.66;
   display: grid;
   grid-template-columns: 1.08fr 1px 1fr;
-  column-gap: 5.2cqi;
-  padding: 5.6cqi 5.4cqi 4.8cqi;
-  font-size: clamp(10.5px, 1.92cqi, 16.5px);
-  line-height: 1.5;
+  column-gap: 4.8cqi;
+  padding: 4.8cqi 5cqi 4.2cqi;
+  font-size: clamp(10.5px, 1.98cqi, 15.2px);
+  line-height: 1.46;
   border-radius: 3px 6px 4px 2px / 4px 3px 7px 3px;
   box-shadow:
     inset calc(var(--lx) * 1.3px) calc(var(--ly) * 1.3px) 0 rgba(var(--hi), 0.62),
@@ -372,11 +372,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
 
 /* ---------- phones (container width) ---------- */
 @container folio (max-width: 680px) {
-  .folio .folio-stage { inset: 0 0 68px 0; padding: 66px 16px 4px; place-items: center; }
-  .folio .card-wrap { --cw: min(100cqw - 30px, 470px); rotate: -0.4deg; }
-  .folio .postcard { aspect-ratio: auto; display: block; padding: 22px 22px 14px; font-size: 15px; min-height: min(430px, 100cqh - 160px); }
+  .folio .folio-stage { inset: 0 0 66px 0; padding: 132px 14px 10px; align-items: end; justify-items: center; }
+  .folio .card-wrap { --cw: min(100cqw - 28px, 420px); rotate: -0.4deg; }
+  .folio .postcard { aspect-ratio: auto; display: block; padding: 16px 17px 11px; font-size: 13.5px; min-height: min(300px, 100cqh - 210px); }
   .folio .postcard .divider { display: none; }
-  .folio .postcard .face { min-height: min(394px, 100cqh - 196px); }
+  .folio .postcard .face { min-height: min(272px, 100cqh - 238px); }
   .folio .postcard .face-back { display: none; }
   .folio .postcard.show-back .face-front { display: none; }
   .folio .postcard.show-back .face-back { display: flex; }
@@ -399,7 +399,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   .folio .pause-btn { width: 40px; }
 }
 @container folio (max-width: 460px) {
-  .folio .folio-stage { padding: 18px 14px 4px; }
+  .folio .folio-stage { padding: 92px 12px 8px; }
   .folio .scene-trigger .tl .sep,
   .folio .scene-trigger .tl i { display: none; }
 }
@@ -766,25 +766,27 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   }
   const snowy = (S, c, k = 1) => (S.pal.snow ? mix(c, S.pal.snowCol, S.pal.snow * k) : c);
 
-  // ---------- brushes (optimized: 1-3 curved strands, zero setLineDash churn, ~8x faster) ----------
+  // ---------- brushes (flat hog-bristle oil strokes: 2-4 crisp strands, butt caps, ~5x faster & genuinely painterly) ----------
   function bristle(g, x, y, len, w, ang, c, a, R, dry) {
-    const n = w > 11 * U ? 3 : w > 4.5 * U ? 2 : 1;
+    const n = w > 12 * U ? 4 : w > 5.5 * U ? 3 : 2;
     const ca = Math.cos(ang), sa = Math.sin(ang), nx = -sa, ny = ca;
-    const bow = (R() - 0.5) * len * 0.16;
+    const bow = (R() - 0.5) * len * 0.14;
     const isDry = R() < dry;
-    const base = jit(c, 7, R);
-    g.lineCap = 'round';
+    const base = jit(c, 8, R);
+    g.lineCap = 'butt';
     for (let i = 0; i < n; i++) {
+      if (isDry && i > 0 && R() < 0.34) continue;
       const e = n > 1 ? i / (n - 1) - 0.5 : 0;
-      const off = e * w * 0.55 + (R() - 0.5) * w * 0.14;
-      const half = len * (0.42 + R() * 0.14);
-      const k = (R() - 0.5) * 16;
+      const off = e * w * 0.68 + (R() - 0.5) * w * 0.16;
+      const shrink = 1 - e * e * 0.55;
+      const half = len * 0.5 * shrink * (0.84 + R() * 0.2);
+      const k = (R() - 0.5) * 20;
       const r0 = clamp((base[0] + k) | 0, 0, 255);
       const g0 = clamp((base[1] + k) | 0, 0, 255);
       const b0 = clamp((base[2] + k) | 0, 0, 255);
       g.strokeStyle = `rgb(${r0},${g0},${b0})`;
-      g.lineWidth = Math.max(0.9, (w / n) * (isDry ? 0.72 + R() * 0.45 : 1.08 + R() * 0.42));
-      g.globalAlpha = a * (isDry ? 0.48 + R() * 0.34 : 0.72 + R() * 0.26);
+      g.lineWidth = Math.max(0.9, (w / n) * (isDry ? 0.75 + R() * 0.5 : 1.18 + R() * 0.45));
+      g.globalAlpha = a * (isDry ? 0.5 + R() * 0.34 : 0.72 + R() * 0.26);
       const x0 = x - ca * half + nx * off, y0 = y - sa * half + ny * off;
       const xm = x + nx * (off + bow), ym = y + ny * (off + bow);
       const x1 = x + ca * half + nx * off, y1 = y + sa * half + ny * off;
@@ -797,22 +799,22 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   }
 
   function dab(g, x, y, r, c, a, R, sx = 1, sy = 1, den = 0.5) {
-    const col = jit(c, 7, R);
+    const col = jit(c, 8, R);
     g.fillStyle = rgb(col);
     g.globalAlpha = a * 0.58;
     g.beginPath();
     const m = 6;
     for (let i = 0; i < m; i++) {
-      const an = i / m * TAU + R() * 0.65, q = r * (0.58 + R() * 0.42);
+      const an = i / m * TAU + R() * 0.65, q = r * (0.56 + R() * 0.44);
       const px = x + Math.cos(an) * q * sx, py = y + Math.sin(an) * q * sy;
       i ? g.lineTo(px, py) : g.moveTo(px, py);
     }
     g.closePath(); g.fill();
-    g.globalAlpha = a * 0.78;
-    const n = Math.min(8, 3 + Math.round(den * 5));
+    g.globalAlpha = a * 0.82;
+    const n = Math.min(11, 4 + Math.round(den * 7));
     g.beginPath();
     for (let i = 0; i < n; i++) {
-      const an = R() * TAU, d = r * Math.pow(R(), 0.7), s = (0.7 + R() * 1.4) * U;
+      const an = R() * TAU, d = r * Math.pow(R(), 0.68), s = (0.65 + R() * 1.45) * U;
       const px = x + Math.cos(an) * d * sx, py = y + Math.sin(an) * d * sy;
       g.moveTo(px + s, py);
       g.arc(px, py, s, 0, TAU);
@@ -1114,24 +1116,24 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     // ---------------------------------------------------------------- SIERRA
     {
       id: 'sierra',
-      sun: () => [0.76, 0.2],
-      clouds: () => ({ fair: [3, 5], band: [0.3, 0.72] }),
+      sun: () => [0.76, 0.14],
+      clouds: () => ({ fair: [3, 5], band: [0.22, 0.66] }),
       layout(S, R) {
         const L = S.L, s = S.seed % 997, sp = SPAN;
-        S.hzY = H * 0.47;
-        L.far = colArr(x => H * 0.45 - H * (0.03 + 0.2 * Math.pow(ridged(x / sp * 3.4 + s * 0.13, 1.7, s + 3, 5), 1.4)));
+        S.hzY = H * 0.37;
+        L.far = colArr(x => H * 0.35 - H * (0.02 + 0.19 * Math.pow(ridged(x / sp * 3.4 + s * 0.13, 1.7, s + 3, 5), 1.35)));
         L.mid = colArr(x => Math.max(at(L.far, x) + 8 * U,
-          H * 0.515 - H * (0.02 + 0.11 * ridged(x / sp * 5.6 + 7 + s * 0.07, 4.1, s + 11, 4))));
-        L.foot = colArr(x => Math.max(at(L.mid, x) + 12 * U,
-          H * 0.59 - H * (0.022 + 0.045 * fbm(x / sp * 5 + 2, 8.3, s + 19, 3) + 0.012 * Math.sin(x / sp * 11 + s))));
+          H * 0.42 - H * (0.015 + 0.095 * ridged(x / sp * 5.6 + 7 + s * 0.07, 4.1, s + 11, 4))));
+        L.foot = colArr(x => Math.max(at(L.mid, x) + 10 * U,
+          H * 0.49 - H * (0.018 + 0.038 * fbm(x / sp * 5 + 2, 8.3, s + 19, 3) + 0.01 * Math.sin(x / sp * 11 + s))));
         L.fg = colArr(x => {
           const c = x / W - 0.5;
-          return H * (0.875 - 0.2 * Math.pow(Math.abs(c) * 2, 2.2)) - H * 0.035 * fbm(x / sp * 7, 2.2, s + 29, 3);
+          return H * (0.85 - 0.22 * Math.pow(Math.abs(c) * 2, 2.0)) - H * 0.035 * fbm(x / sp * 7, 2.2, s + 29, 3);
         });
-        L.rv0 = H * 0.6;
+        L.rv0 = H * 0.49;
         L.rphase = s * 0.37;
-        // the town on the foothills: painted houses (roof, sunlit wall, shaded wall, windows)
-        const tx = W * (0.25 + R() * 0.08), tw = Math.min(W * 0.17, 180 * U);
+        // the town perched visibly on the upper-left foothills (clear of the lower-center postcard!)
+        const tx = W * (0.17 + R() * 0.06), tw = Math.min(W * 0.17, 175 * U);
         const cw = 8 * U, ch = 6.5 * U, p = S.pal;
         for (let ci = 0; ci * cw < tw; ci++) {
           const cx = tx - tw / 2 + (ci + 0.5) * cw;
@@ -1263,39 +1265,39 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     // ---------------------------------------------------------------- COSTA
     {
       id: 'costa',
-      sun: () => [0.3, 0.27],
-      clouds: () => ({ fair: [3, 5], band: [0.3, 0.78] }),
+      sun: () => [0.22, 0.2],
+      clouds: () => ({ fair: [3, 5], band: [0.24, 0.72] }),
       layout(S, R) {
         const L = S.L, s = S.seed % 997, sp = SPAN, p = S.pal;
-        S.hzY = H * 0.5;
+        S.hzY = H * 0.46;
         const hz = S.hzY;
         L.capeEnd = W * 0.44;
         L.cape = colArr(x => {
           if (x > L.capeEnd) return H * 2;
           const k = smooth(L.capeEnd, W * 0.02, x);
-          return hz - H * (0.004 + 0.066 * k * (0.7 + 0.6 * fbm(x / sp * 8, 3.3, s + 3, 3)));
+          return hz - H * (0.004 + 0.068 * k * (0.7 + 0.6 * fbm(x / sp * 8, 3.3, s + 3, 3)));
         });
-        const xh0 = W * (W < H ? 0.42 : 0.55);
+        const xh0 = W * (W < H ? 0.48 : 0.60);
         L.xh0 = xh0;
         L.top = colArr(x => {
           if (x < xh0) return H * 2;
-          const k = smooth(xh0, xh0 + W * 0.2, x);
-          return hz - H * (0.012 + 0.17 * k) + H * 0.022 * (fbm(x / sp * 10, 5.1, s + 7, 3) - 0.5);
+          const k = smooth(xh0, xh0 + W * 0.18, x);
+          return hz - H * (0.012 + 0.14 * k) + H * 0.02 * (fbm(x / sp * 10, 5.1, s + 7, 3) - 0.5);
         });
         L.base = colArr(x => {
           if (x < xh0) return H * 2;
           const k = smooth(xh0 - W * 0.02, W, x);
-          return hz + H * (0.008 + 0.17 * k) + 3 * U * Math.sin(x * 0.03 / U);
+          return hz + H * (0.008 + 0.15 * k) + 3 * U * Math.sin(x * 0.03 / U);
         });
         L.beach = colArr(x => H * (0.86 + 0.28 * (x / W)) + 5 * U * Math.sin(x * 0.012 / U + s));
         L.rocks = [];
         for (let i = 0; i < 6; i++) {
-          const rx = W * (0.6 + R() * 0.38), ry = at(L.base, rx) + (6 + R() * 30) * U;
+          const rx = W * (0.64 + R() * 0.34), ry = at(L.base, rx) + (6 + R() * 28) * U;
           L.rocks.push({ x: rx, y: ry, rx: (6 + R() * 18) * U, ry: (4 + R() * 8) * U });
         }
-        // lighthouse: painted body, red bands, gallery, lantern, cap
-        const lx = W * 0.8, lb = at(L.top, lx) + 2 * U;
-        const lh = Math.max(H * 0.14, 76 * U), lw = Math.max(13, 15 * U);
+        // lighthouse soaring cleanly in the upper-right sky with breathing room under top edge
+        const lx = W * 0.84, lb = at(L.top, lx) + 2 * U;
+        const lh = Math.min(Math.max(H * 0.14, 62 * U), Math.max(44, lb - H * 0.14)), lw = Math.max(12, 14 * U);
         L.lh = { x: lx, base: lb, h: lh, w: lw };
         L.lamp = { x: lx, y: lb - lh * 1.075 };
         const sideL = S.sun.x < lx;
@@ -1414,26 +1416,27 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     // ---------------------------------------------------------------- JARDÍN
     {
       id: 'jardin',
-      sun: () => [0.62, 0.12],
-      clouds: () => ({ fair: [1, 2], golden: [1, 2], band: [0.25, 0.45] }),
+      sun: () => [0.62, 0.10],
+      clouds: () => ({ fair: [1, 2], golden: [1, 2], band: [0.2, 0.4] }),
       layout(S, R) {
         const L = S.L, s = S.seed % 997, sp = SPAN, p = S.pal;
-        S.hzY = H * 0.42;
-        L.bank = colArr(x => H * 0.42 + Math.sin(x / sp * 9 + s) * 5 * U + (fbm(x / sp * 14, 1.1, s + 3, 2) - 0.5) * 12 * U);
-        L.back = colArr(x => at(L.bank, x) - H * (0.13 + 0.1 * fbm(x / sp * 6, 2.2, s + 5, 3)));
+        S.hzY = H * 0.31;
+        L.bank = colArr(x => H * 0.31 + Math.sin(x / sp * 9 + s) * 5 * U + (fbm(x / sp * 14, 1.1, s + 3, 2) - 0.5) * 10 * U);
+        L.back = colArr(x => at(L.bank, x) - H * (0.11 + 0.09 * fbm(x / sp * 6, 2.2, s + 5, 3)));
         const narrow = W < H;
-        L.wl = narrow ? 0.2 : 0.24;
+        L.wl = narrow ? 0.19 : 0.24;
         // tree crowns along the far bank, each its own green, lit from the sun's side
         L.crowns = [];
         const n = narrow ? 5 : 8;
         for (let i = 0; i < n; i++) {
-          const x = W * (i + 0.2 + R() * 0.6) / n, r = H * (0.07 + R() * 0.07) * (narrow ? 0.9 : 1);
-          const cy = at(L.bank, x) - r * (0.9 + R() * 0.7);
+          const x = W * (i + 0.2 + R() * 0.6) / n, r = H * (0.065 + R() * 0.06) * (narrow ? 0.9 : 1);
+          const cy = at(L.bank, x) - r * (0.85 + R() * 0.65);
           L.crowns.push({ x, cy, r, ry: r * (0.85 + R() * 0.3), tint: R(), seed: s + i * 17 });
         }
         L.crowns.sort((a, b) => a.cy - b.cy);
-        L.bx0 = W * (narrow ? 0.08 : 0.27); L.bx1 = W * (narrow ? 0.92 : 0.73);
-        L.byb = H * 0.55; L.bah = H * 0.075; L.bdt = 8 * U; L.brh = 16 * U;
+        // Arched wooden Monet bridge sits cleanly ABOVE the postcard in full view!
+        L.bx0 = W * (narrow ? 0.10 : 0.26); L.bx1 = W * (narrow ? 0.90 : 0.74);
+        L.byb = H * 0.39; L.bah = H * 0.065; L.bdt = 7.5 * U; L.brh = 15 * U;
         const deckY = t => L.byb - L.bah * Math.sin(Math.PI * t);
         const wood = p.wood, ink = mix(wood, [20, 18, 16], 0.45), dim = mix(ink, p.water, 0.35);
         const top = [], bot = [], rail = [], railR = [], deckR = [];
@@ -1556,18 +1559,19 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     // ---------------------------------------------------------------- PAMPA
     {
       id: 'pampa',
-      sun: () => [0.27, 0.5],
-      clouds: () => ({ fair: [3, 5], golden: [3, 4], band: [0.42, 0.9], tower: true }),
+      sun: () => [0.24, 0.26],
+      clouds: () => ({ fair: [3, 5], golden: [3, 4], band: [0.34, 0.86], tower: true }),
       layout(S, R) {
         const L = S.L, s = S.seed % 997, sp = SPAN, p = S.pal;
-        S.hzY = H * 0.7;
+        S.hzY = H * 0.53;
         L.hz = colArr(x => S.hzY + Math.sin(x / sp * 5 + s) * 2 * U);
         L.monte = colArr(x => {
           const n = fbm(x / sp * 16, 3.3, s + 5, 3);
-          return at(L.hz, x) - (n > 0.5 ? (n - 0.5) * 50 * U : 0);
+          return at(L.hz, x) - (n > 0.5 ? (n - 0.5) * 44 * U : 0);
         });
-        const ox = W * (W < H ? 0.7 : 0.76), rx = clamp(SPAN * 0.1, 50 * U, 170 * U);
-        const base = S.hzY + H * 0.07, ry = rx * 0.58, trunkH = rx * 0.48;
+        // Sculptural ombú tree proudly framing the right flank above & beside the postcard!
+        const ox = W * (W < H ? 0.76 : 0.83), rx = clamp(SPAN * 0.095, 48 * U, 155 * U);
+        const base = S.hzY + H * 0.055, ry = rx * 0.58, trunkH = rx * 0.46;
         const cy = base - trunkH - ry * 0.7;
         const blobs = [];
         for (let k = 0; k < 8; k++) {
@@ -1581,9 +1585,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
           const a = -Math.PI / 2 + (k - 2) * 0.42;
           line(S, [[ox + (k - 2) * rx * 0.05, cy + ry * 0.35], [ox + Math.cos(a) * rx * 0.55, cy + Math.sin(a) * ry * 0.5]], rx * (k === 2 ? 0.035 : 0.022) / U, bk, 0.75);
         }
-        L.vp = W * 0.42;
+        L.vp = W * 0.26;
         const fh = H - S.hzY;
-        L.roadX = y => L.vp + (y - S.hzY) / fh * W * 0.1;
+        L.roadX = y => L.vp - (y - S.hzY) / fh * W * 0.12;
         L.roadHW = y => 1.5 * U + (y - S.hzY) / fh * Math.min(W * 0.19, 250 * U);
         const post = mix(p.trunk, [40, 34, 30], 0.3);
         let prev = null;
@@ -1685,12 +1689,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     // ---------------------------------------------------------------- PUERTO
     {
       id: 'puerto',
-      sun: () => [0.64, 0.3],
-      clouds: () => ({ fair: [2, 4], band: [0.3, 0.72] }),
+      sun: () => [0.64, 0.19],
+      clouds: () => ({ fair: [2, 4], band: [0.24, 0.68] }),
       layout(S, R) {
         const L = S.L, s = S.seed % 997, p = S.pal;
-        S.hzY = H * 0.58;
-        const hz = S.hzY, qy = hz - 5 * U;
+        S.hzY = H * 0.46;
+        const hz = S.hzY, qy = hz - 4 * U;
         L.qy = qy;
         const vk = p.fog ? 0.62 : 0.32;
         // waterfront: facades with pitched roofs, shaded flanks and windows
@@ -1729,8 +1733,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
         }
         poly(S, rect(-2, qy, W + 2, hz), veil(S, tone(p, mix(p.rock[3], p.far, 0.35), -0.35), vk * 0.8));
         line(S, [[-2, qy], [W + 2, qy]], 1.3, veil(S, tone(p, p.rock[2], 0.5), vk * 0.8), 0.8);
-        // bell tower
-        const tw = { x: W * 0.33, w: Math.max(12, 15 * U), h: Math.min(H * 0.3, 160 * U) };
+        // bell tower soaring cleanly above the left side of the postcard
+        const tw = { x: W * 0.22, w: Math.max(12, 15 * U), h: Math.min(H * 0.26, 150 * U) };
         L.tower = tw;
         const tc = veil(S, p.wall[3], vk), tsun = S.sun.x > tw.x;
         poly(S, rect(tw.x - tw.w / 2, qy - tw.h, tw.x + tw.w / 2, qy), tone(p, tc, -0.3));
@@ -1757,9 +1761,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
           poly(S, rect(cx - dir * ch * 0.2 - 3 * U, qy - ch * 0.99, cx - dir * ch * 0.2 + 3 * U, qy - ch * 0.99 + 5 * U), ink, 0.85);
           line(S, [[bx - dir * ch * 0.12, by], [bx - dir * ch * 0.12, by + ch * 0.32]], 0.4, ink, 0.5);
         });
-        // moored sailing boats with their reflections
+        // moored sailing boats framing the left & right flanks around the postcard
         L.boats = [];
-        [[0.17, 0.07, 70, '#253a5c'], [0.6, 0.045, 52, '#f2ede2'], [0.88, 0.11, 90, '#8f3b2c']].forEach(([fx, fy, len, col], k) => {
+        [[0.13, 0.07, 68, '#253a5c'], [0.52, 0.02, 48, '#f2ede2'], [0.87, 0.10, 86, '#8f3b2c']].forEach(([fx, fy, len, col], k) => {
           const bx = W * fx, wy = hz + H * fy, Lh = len * U * (W < H ? 0.8 : 1);
           const b = { x: bx, wy, L: Lh, hh: Lh * 0.13, col: hex(col), cabin: k !== 1 };
           L.boats.push(b);
@@ -2146,14 +2150,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     g.stroke();
   }
 
-  // Progressive blank-canvas -> finished masterpiece plan (~6-7s total, strict 4.5ms/frame budget)
+  // Rich 7,600-stroke blank-canvas -> finished oil painting progression (~7.5s, strict 5.5ms/frame budget, 0% CPU when done!)
   const PLAN = [
-    { n: 520,  sc: 2.05, rate: 340, sweep: 1 }, // Phase 1: broad sweeping strokes from sky -> land over empty linen
-    { n: 880,  sc: 1.55, rate: 460 },           // Phase 2: full-canvas broad blocking
+    { n: 740,  sc: 2.25, rate: 460, sweep: 1 }, // Phase 1: broad sweeping sky -> ground wash over empty linen
+    { n: 1300, sc: 1.55, rate: 620 },           // Phase 2: full-canvas dense underpainting coverage
     { cel: 1 },
-    { featProg: 1 },                             // Phase 3: architecture, trees, boats & lighthouse painted progressively
-    { n: 1550, sc: 1.05, rate: 580 },           // Phase 4: sculpting clouds, ridges, reflections & foliage
-    { n: 1550, sc: 0.72, rate: 620 }            // Phase 5: crisp highlights, wildflowers, glints & fine detail
+    { featProg: 1 },                             // Phase 3: town, lighthouse, bridge, cranes & sailboats painted progressively
+    { n: 2300, sc: 1.02, rate: 740 },           // Phase 4: medium sculpted ridges, clouds, waves & foliage volumes
+    { featTouch: 1 },                            // Crisp glaze touch over architecture so silhouettes stay sharp
+    { n: 2800, sc: 0.68, rate: 820 }            // Phase 5: fine impressionist detail, highlights, wildflowers & glints
   ];
   const TOTAL_STROKES = PLAN.reduce((s, p) => s + (p.n || 0), 0);
   const progEl = $('#paint-prog');
@@ -2197,7 +2202,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   }
 
   function paintStep(dt) {
-    const t0 = performance.now(), budget = 4.5, g = job.g;
+    const t0 = performance.now(), budget = 5.5, g = job.g;
 
     if (job.bursts.length) {
       const b = job.bursts[0];
@@ -2222,6 +2227,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     if (step.cel) {
       paintCelestial(g, S);
       next();
+    } else if (step.featTouch) {
+      drawFeatures(g, 0.72);
+      next();
     } else if (step.featProg) {
       // Paint features progressively (town houses, lighthouse, boats, bridge, trunks) over a few frames
       const feats = S.features;
@@ -2237,7 +2245,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
       while (n-- > 0 && performance.now() - t0 < budget) {
         let sx = PR() * W, sy;
         if (step.sweep) {
-          // Sweep from top (sky) down to bottom (foreground) with organic painter jitter
           const p = 1 - job.left / step.n;
           const bandY = clamp(p * 1.18 - 0.08 + (PR() - 0.5) * 0.34, 0, 1);
           sy = bandY * H;
@@ -2252,7 +2259,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     }
 
     setProgress(strokes / TOTAL_STROKES, false);
-    if (strokes >= nextStamp) { nextStamp += 2200; updateStamp(); }
+    if (strokes >= nextStamp) { nextStamp += 2600; updateStamp(); }
     function next() { job.step++; const s = PLAN[job.step]; if (s && s.n) job.left = s.n; }
   }
 

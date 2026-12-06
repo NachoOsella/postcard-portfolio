@@ -808,12 +808,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     g.fillStyle = rgb(jit(c, 8, R));
     g.globalAlpha = a;
     g.beginPath();
-    g.moveTo(x - rx * 0.82, y + tilt);
-    g.lineTo(x - rx * 0.45, y - ry * 0.68);
-    g.lineTo(x + rx * 0.26, y - ry * (0.65 + R() * 0.27));
-    g.lineTo(x + rx * 0.84, y - tilt);
-    g.lineTo(x + rx * 0.47, y + ry * 0.64);
-    g.lineTo(x - rx * 0.37, y + ry * 0.62);
+    const k = 0.64 + R() * 0.34;
+    g.moveTo(x - rx * (0.65 + R() * 0.36), y + tilt);
+    g.quadraticCurveTo(x - rx * 0.84, y - ry * 0.77, x - rx * 0.28, y - ry * k);
+    g.quadraticCurveTo(x + rx * 0.65, y - ry * (1.19 - k * 0.54), x + rx * 0.91, y - tilt);
+    g.quadraticCurveTo(x + rx * 0.79, y + ry * k, x + rx * 0.23, y + ry * 0.72);
+    g.quadraticCurveTo(x - rx * 0.49, y + ry * (0.54 + R() * 0.37), x - rx * 0.79, y + tilt);
     g.closePath(); g.fill();
     if (den > 0.65 || R() < 0.55) {
       g.fillStyle = rgb([c[0] + 16, c[1] + 12, c[2] + 9]);
@@ -823,20 +823,75 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     g.globalAlpha = 1;
   }
 
+  // Load colour unevenly along a path. Broad strokes overlap to hold a solid mass;
+  // fine rigging and twigs can break without making the heavier wood look perforated.
   function penLine(g, pts, w, c, a, R) {
-    g.lineCap = 'round'; g.lineJoin = 'round';
-    g.strokeStyle = rgb(jit(c, 5, R));
-    for (let pass = 0; pass < 2; pass++) {
-      g.globalAlpha = a * (pass ? 0.4 : 0.9);
-      g.lineWidth = Math.max(0.6, w * (pass ? 1.7 : 1));
-      g.beginPath();
-      for (let i = 0; i < pts.length; i++) {
-        const ox = (R() - 0.5) * 0.7 * U, oy = (R() - 0.5) * 0.7 * U;
-        i ? g.lineTo(pts[i][0] + ox, pts[i][1] + oy) : g.moveTo(pts[i][0] + ox, pts[i][1] + oy);
+    for (let i = 1; i < pts.length; i++) {
+      const [x, y, width = w] = pts[i - 1], [u, v, endWidth = w] = pts[i];
+      const dx = u - x, dy = v - y, d = Math.hypot(dx, dy);
+      if (!d) continue;
+      const n = Math.ceil(d / Math.max(4.4 * U, Math.min(21 * U, w * 4)));
+      const ang = Math.atan2(dy, dx);
+      for (let j = 0; j < n; j++) {
+        if (w < U && n > 2 && R() < 0.12) continue;
+        const t = (j + 0.5) / n, b = lerp(width, endWidth, t);
+        bristle(g, x + dx * t + (R() - 0.5) * U * 0.64, y + dy * t + (R() - 0.5) * U * 0.64,
+          d / n + Math.min(b * 0.9, 3.9 * U), Math.max(0.52, b * (0.83 + R() * 0.36)), ang,
+          jit(c, 6, R), a, R, w < U ? 0.35 : 0.08);
       }
-      g.stroke();
+    }
+  }
+
+  function paintBark(g, pts, c, R) {
+    g.lineCap = 'butt';
+    g.globalAlpha = 0.99;
+    for (let i = 1; i < pts.length; i++) {
+      const [x, y, w] = pts[i - 1], [u, v, z] = pts[i];
+      const n = Math.max(1, Math.ceil(Math.hypot(u - x, v - y) / (12 * U)));
+      for (let j = 0; j < n; j++) {
+        const a = i === 1 && j === 0 ? 0 : (j - 0.18) / n;
+        const b = i === pts.length - 1 && j === n - 1 ? 1 : (j + 1.18) / n;
+        g.strokeStyle = rgb(jit(c, 3.5, R));
+        g.lineWidth = Math.max(0.51, lerp(w, z, (a + b) * 0.5));
+        g.beginPath();
+        g.moveTo(lerp(x, u, a), lerp(y, v, a));
+        g.lineTo(lerp(x, u, b), lerp(y, v, b));
+        g.stroke();
+      }
     }
     g.globalAlpha = 1;
+  }
+
+  // Scan the short axis of a form into overlapping flat-brush strokes. The outline
+  // guides the brush but is never filled, so even a sunlit wall has broken edges.
+  function brushMass(g, pts, c, a, R) {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const vertical = y1 - y0 > (x1 - x0) * 1.2;
+    const lo = vertical ? x0 : y0, hi = vertical ? x1 : y1;
+    const n = clamp(Math.ceil((hi - lo) / (2.7 * U)), 1, 13), step = (hi - lo) / n;
+    if (!step) return;
+    const edges = [], axis = vertical ? 0 : 1, along = 1 - axis;
+    for (let i = 0; i < n; i++) {
+      const t = lo + (i + 0.27 + R() * 0.46) * step;
+      edges.length = 0;
+      for (let k = 0; k < pts.length; k++) {
+        const A = pts[k], B = pts[(k + 1) % pts.length];
+        if ((A[axis] > t) !== (B[axis] > t)) edges.push(lerp(A[along], B[along], (t - A[axis]) / (B[axis] - A[axis])));
+      }
+      edges.sort((l, r) => l - r);
+      for (let j = 0; j + 1 < edges.length; j += 2) {
+        const start = edges[j], end = edges[j + 1], d = end - start;
+        const count = Math.min(38, Math.ceil(d / (17 * U)));
+        for (let k = 0; k < count; k++) {
+          const q = start + d / count * (k + 0.34 + R() * 0.32);
+          const light = (R() - 0.54) * 18;
+          bristle(g, vertical ? t : q, vertical ? q : t, d / count * (1.12 + R() * 0.25) + 0.48 * U,
+            Math.max(0.85 * U, step * (1.28 + R() * 0.36)), (vertical ? Math.PI / 2 : 0) + (R() - 0.5) * 0.10,
+            [c[0] + light, c[1] + light * 0.85, c[2] + light * 0.68], a * (0.83 + R() * 0.17), R, 0.06);
+        }
+      }
+    }
   }
 
   function softGlow(g, x, y, r, c, a) {
@@ -1055,6 +1110,40 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   const accent = (S, pts, w, c, a = 0.85) => S.accents.push({ pts, w, c, a });
   const spot = (S, x, y, len, w, ang, c, a) => S.accents.push({ x, y, len, w, ang, c, a });
   const study = (S, x, y, sc) => S.accents.push({ x, y, sc });
+  const mark = (S, x, y, len, w, ang, c, a = 0.9) => S.features.push({ x, y, len, w, ang, c, a });
+
+  function foliage(S, R, x, y, rx, ry, count, distance = 0) {
+    const p = S.pal, side = sunSide(S, x);
+    if (S.thumb) count = Math.ceil(count * 0.48);
+    for (let layer = 0; layer < 2; layer++) for (let i = 0; i < count; i++) {
+      const ang = R() * TAU, r = Math.sqrt(R());
+      const dx = Math.cos(ang) * r, dy = Math.sin(ang) * r;
+      const light = clamp(0.34 + dx * side * 0.26 - dy * 0.41 + (R() - 0.5) * 0.59);
+      const shade = layer === 0 ? p.foliage[0] : p.foliage[1];
+      const base = mix(shade, p.foliage[layer === 0 ? 3 : 4], light);
+      const c = veil(S, snowy(S, tone(p, base, light * 1.75 - 0.64), light * 0.59), distance);
+      const size = Math.min(rx * 0.64, ry * 1.17) * (layer === 0 ? 0.76 : 0.36) * (0.64 + R() * 0.66);
+      S.features.push({ x: x + dx * rx, y: y + dy * ry, radius: size * (S.thumb ? 0.77 : 0.64), c, a: layer === 0 ? 0.96 : 0.80 });
+    }
+  }
+
+  function contact(S, R, x, y, rx, ry, color, count = 14) {
+    for (let i = 0; i < count; i++) {
+      const a = R() * TAU, r = Math.sqrt(R());
+      mark(S, x + Math.cos(a) * r * rx, y + Math.sin(a) * r * ry, rx * (0.28 + R() * 0.58),
+        Math.max(0.65 * U, ry * (0.36 + R() * 0.59)), (R() - 0.5) * 0.29, color, 0.28 + R() * 0.29);
+    }
+  }
+
+  function barkRibbon(S, pts, bark) {
+    const p = S.pal, side = sunSide(S, pts[0][0]);
+    S.features.push({ bark: pts, c: tone(p, bark, -0.54) });
+    for (const f of [-0.26, 0.12, 0.32]) {
+      const sideTint = f * side > 0 ? 0.77 : -0.36;
+      const strand = pts.map(([x, y, w], i) => [x + w * f, y + (i === 0 ? -0.6 * U : 0), w * (f === 0.12 ? 0.17 : 0.11)]);
+      line(S, strand, strand[0][2] / U, tone(p, mix(bark, p.rock[3], f * side > 0 ? 0.42 : 0.21), sideTint), 0.88);
+    }
+  }
 
   function flank(S, right, inset, fallback) {
     if (!S.card) return W * fallback;
@@ -1081,49 +1170,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   }
 
   // ---- trees for Sierra ----
-  function cypressAt(S, t, x, y) {
-    const p = S.pal;
-    const v = (t.base - y) / t.h;
-    if (v < -0.02 || v > 1) return null;
-    if (v < 0.03) return Math.abs(x - t.x) < t.w * 0.08 ? { c: p.trunk, st: 'ink', ls: 0.6 } : null;
-    const prof = Math.pow(Math.sin(Math.PI * Math.pow(v, 0.78)), 0.72) * (1 - v * 0.12);
-    const edge = (fbm(x * 0.09 / U, y * 0.05 / U, t.seed, 2) - 0.5) * 0.42;
-    const hw = t.w / 2 * prof * (1 + edge);
-    const dx = x - t.x;
-    if (Math.abs(dx) > hw) return null;
-    const side = (dx / (hw || 1)) * sunSide(S, t.x);
-    const n = fbm(x * 0.1 / U, y * 0.045 / U, t.seed + 3, 3);
-    let c = mix(p.foliage[0], p.foliage[2], clamp(0.22 + side * 0.32 + (n - 0.5) * 1.3));
-    c = tone(p, c, side * 0.75 + (n - 0.5) * 0.7 - 0.1);
-    return { c: snowy(S, c, n > 0.62 ? 0.5 : 0), st: 'leaf', ang: -Math.PI / 2, ls: 0.75 };
-  }
-  function pineAt(S, t, x, y) {
-    const p = S.pal;
-    if (y > t.cy && y < t.base) {
-      const v = (t.base - y) / (t.base - t.cy);
-      const tx = t.x + t.lean * v * v;
-      const tw = t.rx * (0.075 - 0.03 * v);
-      if (Math.abs(x - tx) < tw) {
-        const side = (x - tx) / tw * sunSide(S, t.x);
-        return { c: tone(p, p.trunk, side * 0.6 - 0.2), st: 'ink', ls: 0.9 };
-      }
-    }
-    let best = -1;
-    for (const b of t.blobs) {
-      const dx = (x - b.x) / b.r, dy = (y - b.y) / (b.r * 0.66);
-      const d = 1 - Math.sqrt(dx * dx + dy * dy);
-      if (d > best) best = d;
-    }
-    const n = fbm(x * 0.06 / U, y * 0.07 / U, t.seed + 7, 3);
-    best += (n - 0.5) * 0.45;
-    if (best <= 0) return null;
-    const vv = (y - t.cy) / (t.ry || 1);
-    const side = (x - t.cxc) / t.rx * sunSide(S, t.x);
-    const f = -vv * 0.7 + side * 0.4 + (n - 0.5) * 1.2 - 0.05;
-    let c = mix(p.foliage[0], p.foliage[3], clamp(0.35 + f * 0.55));
-    c = tone(p, c, f);
-    return { c: snowy(S, c, vv < -0.2 ? 0.45 : 0), st: 'leaf', ang: (n - 0.5) * 2.5, ls: 0.85 };
-  }
   function treeShadow(S, trees, x, y) {
     for (const t of trees) {
       const sx = t.x - sunSide(S, t.x) * t.h * 0.42, sy = t.base + 3 * U;
@@ -1131,6 +1177,32 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
       if (dx * dx + dy * dy < 1) return true;
     }
     return false;
+  }
+
+  function gardenCrown(S, x, y) {
+    if (y < 0) return null;
+    let best = Infinity, crown = null, a = 0, b = 0;
+    // Check rough bounds before sampling fine leaf breakup.
+    for (const t of S.L.crowns) {
+      const dx = (x - t.x) / t.rx;
+      if (Math.abs(dx) > 1.19) continue;
+      const dy = (y - t.y) / t.ry;
+      if (Math.abs(dy) > 1.19) continue;
+      const q = dx * dx + dy * dy + t.distance * 0.27;
+      if (q < best) { best = q; crown = t; a = dx; b = dy; }
+    }
+    if (!crown) return null;
+    const p = S.pal, s = S.seed % 997;
+    const grain = fbm(x / (10 * U), y / (9 * U), s + 61, 2);
+    if (best > 1.06 + (grain - 0.5) * 0.7) return null;
+    const light = clamp(0.43 + (grain - 0.5) * 1.1 - b * 0.5 + a * sunSide(S, crown.x) * 0.39);
+    const shade = mix(p.foliage[0], p.waterDeep, 0.21 + crown.color * 0.18);
+    const middle = mix(p.foliage[2], p.foliage[3], crown.color);
+    const peak = mix(p.foliage[4], p.glow, p.night ? 0.08 : 0.22);
+    let c = light < 0.57 ? mix(shade, middle, light / 0.57) : mix(middle, peak, (light - 0.57) / 0.43);
+    c = tone(p, c, light * 1.49 - 0.54);
+    return { c: veil(S, snowy(S, c, light * 0.69), crown.distance), st: 'leaf',
+      ang: (grain - 0.5) * 2.1 + a * 0.3, ls: 0.52 + light * 0.34 };
   }
 
   const PLACES = [
@@ -1158,61 +1230,72 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
         L.rv0 = h * 0.416;
         L.riverX = t => W * (0.245 + 0.112 * Math.sin(t * 7.3 + 0.37) * (0.44 + t * 0.56) - 0.162 * t);
         L.riverW = t => (1.7 + 9 * t + 39 * t * t) * U;
-        const tx = W * (0.19 + R() * 0.05), tw = Math.min(W * 0.27, 196 * U);
-        const cw = 9.5 * U, ch = Math.min(7.5 * U, S.openY * 0.033), p = S.pal;
-        for (let ci = 0; ci * cw < tw; ci++) {
-          const cx = tx - tw / 2 + (ci + 0.5) * cw;
-          for (let ri = 0; ri < 4; ri++) {
-            const h = hash2(ci, ri, s + 41);
-            if (h < 0.3 + Math.abs((cx - tx) / (tw / 2)) * 0.6 + ri * 0.1) continue;
-            const top = Math.min(at(L.foot, cx) + 2 * U, S.openY - 4 * ch) + ri * ch;
-            const hw = cw * (0.32 + hash2(ci, ri, 2) * 0.17), bh = ch * (0.58 + h * 0.24);
-            const sunR = S.sun.x > cx;
-            const wall = veil(S, pick(p.wall, hash2(ci, ri, 7)), 0.28);
-            poly(S, rect(cx - hw, top, cx + hw, top + bh), tone(p, wall, -0.15));
-            poly(S, sunR ? rect(cx, top, cx + hw, top + bh) : rect(cx - hw, top, cx, top + bh), tone(p, wall, 0.6));
-            const roof = veil(S, pick(p.roof, hash2(ci, ri, 3)), 0.28);
-            poly(S, [[cx - hw * 1.15, top + 0.5 * U], [cx, top - ch * 0.42], [cx + hw * 1.15, top + 0.5 * U]], tone(p, roof, 0.15));
-            if (hash2(ci, ri, s + 43) < 0.55) {
-              const wx = cx + (hash2(ci, ri, 5) - 0.5) * hw, wy = top + bh * 0.35;
-              const on = p.lightsK && hash2(ci, ri, s + 47) < p.lightsK * 0.6;
-              poly(S, rect(wx - 0.9 * U, wy, wx + 0.9 * U, wy + 1.8 * U), on ? p.lights[0] : tone(p, wall, -0.8), 1);
-              if (on) addLight(S, wx, wy + U, hash2(ci, ri, s + 47), 0.8);
-            }
+        const tx = W * (0.198 + R() * 0.043), tw = Math.min(W * 0.26, 204 * U);
+        const unit = Math.min(U, S.openY / 205), p = S.pal;
+        const homes = [];
+        for (const [fx, fy, size, count] of [[-.34, -.2, .78, 6], [-.09, .32, 1, 8], [.21, -.14, .91, 9], [.39, .36, .67, 4]]) {
+          const x = tx + tw * fx, y = Math.min(at(L.foot, x) + (5 + fy * 28) * unit, S.openY - 17 * unit);
+          const dark = veil(S, tone(p, mix(p.foliage[1], p.rock[3], 0.23), -0.21), 0.21);
+          contact(S, R, x - 3 * unit, y + 3 * unit, tw * 0.166, 7.5 * unit, dark, 17);
+          for (let i = 0; i < count; i++) {
+            const a = R() * TAU, d = Math.sqrt(R()), w = (5 + R() * 8) * unit * size;
+            homes.push({ x: x + Math.cos(a) * d * tw * 0.23,
+              y: y + Math.sin(a) * d * 10 * unit, w, h: w * (0.49 + R() * 0.49), tint: R() });
           }
         }
-        const towerX = tx + tw * 0.18, towerY = Math.min(at(L.foot, towerX), S.openY - ch * 2) + ch * 2;
-        poly(S, rect(towerX - cw * 0.29, towerY - ch * 2.7, towerX + cw * 0.24, towerY), veil(S, p.wall[1], 0.16));
-        poly(S, [[towerX - cw * 0.36, towerY - ch * 2.65], [towerX, towerY - ch * 3.57], [towerX + cw * 0.33, towerY - ch * 2.65]], p.roof[1]);
-        accent(S, [[towerX, towerY - ch * 2.49], [towerX, towerY - ch * 2.13]], 1.7, p.trunk);
-        for (let i = 0; i < 124; i++) {
-          const t = R(), x = L.riverX(t), y = lerp(L.rv0, H, t), w = L.riverW(t);
-          if (x < 0 || y < at(L.foot, x)) continue;
-          const tide = i % 5 ? p.water : p.waterDeep;
-          spot(S, x + (R() - 0.5) * w * 1.55, y, w * (0.19 + R() * 0.64), (0.7 + t * 0.52) * U,
-            0, mix(tide, p.glow, p.sunVis ? 0.57 : 0.18), 0.69);
+        homes.sort((a, b) => a.y - b.y);
+        for (const { x, y, w, h, tint } of homes) {
+          const base = tone(p, veil(S, mix(pick(p.wall, tint), p.rock[1], 0.29), 0.23), tint * 0.6 - 0.23);
+          const roof = tone(p, veil(S, pick(p.roof, tint), 0.23), tint * 0.69 - 0.39);
+          mark(S, x - w * 0.17, y + h * 0.14, w * 1.33, h * 0.36, -0.18, mix(p.foliage[0], p.foliage[2], tint * 0.45), 0.78);
+          mark(S, x, y - h * 0.39, w, h, (tint - 0.5) * 0.23, base);
+          mark(S, x + w * 0.31, y - h * 0.42, w * 0.34, h * 0.82, -0.08, tone(p, base, 0.72), 0.92);
+          mark(S, x - w * 0.06, y - h * 0.97, w * 1.15, h * (0.28 + tint * 0.23), (tint - 0.5) * 0.45, roof);
+          if (tint > 0.27) {
+            const on = p.lightsK > 0.27 && tint < 0.72;
+            mark(S, x + w * 0.14, y - h * 0.43, w * 0.15, h * 0.28, 0, on ? p.lights[0] : mix(roof, p.foliage[0], 0.48), 0.81);
+            if (on) addLight(S, x + w * 0.14, y - h * 0.43, tint * 0.67, 0.75);
+          }
+          if (tint > 0.62) foliage(S, R, x - w * 0.53, y + h * 0.1, w * 0.72, h * 0.51, 5, 0.21);
+        }
+        const towerX = tx + tw * 0.20, towerY = Math.min(at(L.foot, towerX) + 5 * unit, S.openY - 8 * unit);
+        mark(S, towerX, towerY - 8 * unit, 17 * unit, 4.8 * unit, Math.PI * 0.503, tone(p, veil(S, p.wall[1], 0.26), 0.22));
+        mark(S, towerX, towerY - 18 * unit, 4.5 * unit, 5.5 * unit, Math.PI / 2, veil(S, p.roof[1], 0.22));
+        for (let y = L.rv0; y < H + 2 * U; y += U * (1.5 + (y - L.rv0) / H * 1.6)) {
+          const t = clamp((y - L.rv0) / (H - L.rv0)), x = L.riverX(t), w = L.riverW(t);
+          if (x < -w || y < at(L.foot, x)) continue;
+          const water = mix(p.waterDeep, skyCol(S, x, S.hzY * (0.5 + (1 - t) * 0.41)), 0.49 + R() * 0.25);
+          mark(S, x + (R() - 0.5) * U * 1.7, y, w * (1.65 + R() * 0.26), (1.65 + t * 1.8) * U, 0, water, 0.92);
+          if (R() > 0.41) mark(S, x + (R() - 0.5) * w * 1.36, y - 0.5 * U,
+            w * (0.24 + R() * 0.68), (0.59 + t * 0.66) * U, 0, mix(water, p.glow, 0.28 + R() * 0.35), 0.76);
         }
         L.trees = [];
-        [0.035, 0.077, 0.917, 0.965, 0.113].forEach((fx, i) => {
-          const x = W * fx, base = at(L.fg, x) + h * (0.012 + R() * 0.043);
-          const th = Math.min(base - h * 0.13, h * (0.2 + R() * 0.1) * (i === 4 ? 0.7 : 1)), w = th * (0.13 + R() * 0.04);
-          L.trees.push({ k: 'cyp', x, base, h: th, w, seed: s + i * 13, x0: x - w, x1: x + w, y0: base - th - 4 * U, y1: base + 2 * U });
-        });
-        [0.13, 0.86].forEach((fx, i) => {
-          const x = flank(S, i === 1, 0.56, fx), base = at(L.fg, x) + h * 0.02;
-          const th = h * (0.16 + R() * 0.04), rx = Math.min(h * 0.092, W * 0.103), ry = rx * 0.55;
-          const lean = (i ? 1 : -1) * rx * 0.25, cxc = x + lean, cy = base - th;
-          const blobs = [];
-          for (let k = 0; k < 7; k++) blobs.push({ x: cxc + (k / 6 - 0.5) * rx * 1.45 + (R() - 0.5) * rx * 0.2, y: cy - Math.sin(k / 6 * Math.PI) * ry * 0.6 + (R() - 0.5) * ry * 0.3, r: rx * (0.34 + R() * 0.16) });
-          blobs.push({ x: cxc, y: cy - ry * 0.45, r: rx * 0.45 });
-          L.trees.push({ k: 'pine', x, base, h: th, rx, ry, lean, cxc, cy, blobs, seed: s + 70 + i, x0: cxc - rx * 1.3, x1: cxc + rx * 1.3, y0: cy - ry * 1.6, y1: base + 2 * U });
-          accent(S, [[x, base], [x + lean * 0.3, base - th * 0.5], [x + lean, cy + ry * 0.34]], rx * 0.047 / U, p.trunk, 0.85);
-          accent(S, [[x + lean * 0.55, cy + ry * 0.62], [x + lean * 0.2 - rx * 0.38, cy + ry * 0.28]], rx * 0.026 / U, p.trunk, 0.76);
-        });
-        for (const t of L.trees) {
-          for (let i = 0; i < (t.k === 'cyp' ? 44 : 114); i++) {
-            const y = lerp(t.y0, t.k === 'pine' ? t.cy + t.ry * 0.65 : t.base, R());
-            study(S, lerp(t.x0, t.x1, R()), y, 0.59 + R() * 0.37);
+        for (const fx of [.033, .081, .119, .927, .965]) {
+          const x = W * fx, base = at(L.fg, x) + h * (.023 + R() * .069);
+          const th = h * (.17 + R() * .16) * (fx === .119 ? .72 : 1), w = th * (.10 + R() * .055);
+          L.trees.push({ x, base, h: th });
+          contact(S, R, x + th * .16, base, th * .33, 5.5 * U, tone(p, p.foliage[0], -.3), 11);
+          barkRibbon(S, [[x, base, w * .19], [x + w * .04, base - th * .58, w * .11]], p.trunk);
+          for (let i = 11; i >= 0; i--) {
+            const t = (i + .55) / 12, sw = w * Math.sin(Math.PI * t ** .72) ** .73;
+            foliage(S, R, x + Math.sin(t * 4.3) * w * 0.11, base - t * th,
+              sw * 0.6, th * (0.064 + R() * 0.018), 15, 0.07);
+          }
+        }
+        for (const [fx, right] of [[.16, false], [.84, true]]) {
+          const x = flank(S, right, 0.62, fx), base = at(L.fg, x) + h * .019;
+          const th = h * (.17 + R() * .035), cy = base - th;
+          const rx = Math.min(h * .089, W * .099), ry = rx * .46, lean = (right ? 1 : -1) * rx * .19;
+          L.trees.push({ x, base, h: th });
+          contact(S, R, x + th * .24, base, th * .46, 7 * U, tone(p, p.foliage[0], -.34));
+          barkRibbon(S, [[x, base, rx * .104], [x - lean * .13, base - th * .34, rx * .077],
+            [x + lean * .71, cy + ry * .93, rx * .065], [x + lean, cy, rx * .036]], p.trunk);
+          for (const side of [-1, 1]) barkRibbon(S, [[x + lean * .69, cy + ry * .91, rx * .051],
+            [x + lean + side * rx * .39, cy + ry * .2, rx * .033], [x + lean + side * rx * .71, cy, rx * .015]], p.trunk);
+          for (let i = 0; i < 7; i++) {
+            const t = i / 6 - .5;
+            foliage(S, R, x + lean + t * rx * 1.59, cy + (t * t * .99 - .33 + (R() - .5) * .32) * ry,
+              rx * (.27 + R() * .19), ry * (.54 + R() * .43), 17, .075);
           }
         }
         for (let i = 0; i < 265; i++) {
@@ -1223,12 +1306,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
       },
       probe(S, x, y) {
         const L = S.L, p = S.pal, s = S.seed % 997;
-        for (const t of L.trees) {
-          if (x > t.x0 && x < t.x1 && y > t.y0 && y < t.y1) {
-            const r = t.k === 'cyp' ? cypressAt(S, t, x, y) : pineAt(S, t, x, y);
-            if (r) return r;
-          }
-        }
         const yf = at(L.far, x);
         if (y < yf) return null;
         const ym = at(L.mid, x), yt = at(L.foot, x), yg = at(L.fg, x);
@@ -1340,42 +1417,71 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
           const rx = W * (0.64 + R() * 0.34), ry = at(L.base, rx) + (6 + R() * 28) * U;
           L.rocks.push({ x: rx, y: ry, rx: (6 + R() * 18) * U, ry: (4 + R() * 8) * U });
         }
-        // lighthouse soaring cleanly in the upper-right sky with breathing room under top edge
-        const lx = W * 0.82, lb = at(L.top, lx) + 2 * U;
-        const lh = Math.min(H * 0.145, (lb - S.openY * 0.105) / 1.32), lw = Math.min(17 * U, lh * 0.32, W * 0.043);
-        L.lh = { x: lx, base: lb, h: lh, w: lw };
-        L.lamp = { x: lx, y: lb - lh * 1.075 };
-        const sideL = S.sun.x < lx;
-        const night = p.night;
-        const nightify = c => (night ? mix(desat(c, 0.4), hex('#0e1628'), 0.55) : c);
-        const white = veil(S, nightify(hex('#f4efe4')), 0.15), red = veil(S, nightify(hex('#b8352c')), 0.15);
-        const bodyAt = (v0, v1, col) => {
-          const w0 = lerp(lw / 2, lw * 0.36, v0), w1 = lerp(lw / 2, lw * 0.36, v1), y0 = lb - lh * v0, y1 = lb - lh * v1;
-          poly(S, [[lx - w0, y0], [lx + w0, y0], [lx + w1, y1], [lx - w1, y1]], tone(p, col, -0.35));
-          const lit = sideL ? [[lx - w0, y0], [lx + w0 * 0.15, y0], [lx + w1 * 0.15, y1], [lx - w1, y1]] : [[lx - w0 * 0.15, y0], [lx + w0, y0], [lx + w1, y1], [lx - w1 * 0.15, y1]];
-          poly(S, lit, tone(p, col, 0.55));
-        };
-        bodyAt(0, 1, white); bodyAt(0.42, 0.56, red); bodyAt(0.8, 0.88, red);
-        const ink = mix(p.far, [28, 30, 38], 0.6);
-        poly(S, rect(lx - lw * 0.12, lb - lh * 0.1, lx + lw * 0.12, lb), mix(ink, white, 0.2));
-        const gy = lb - lh;
-        poly(S, rect(lx - lw * 0.62, gy - 1.6 * U, lx + lw * 0.62, gy + 0.6 * U), ink);
-        const glass = p.lightsK > 0.5 ? p.lights[2] : veil(S, mix(hex('#41505f'), p.skyLow, 0.3), 0.1);
-        poly(S, rect(lx - lw * 0.32, gy - lh * 0.15, lx + lw * 0.32, gy - 1.6 * U), glass, 1);
-        line(S, [[lx - lw * 0.32, gy - lh * 0.15], [lx - lw * 0.32, gy - 1.6 * U]], 0.8, ink, 0.8);
-        line(S, [[lx + lw * 0.32, gy - lh * 0.15], [lx + lw * 0.32, gy - 1.6 * U]], 0.8, ink, 0.8);
-        line(S, [[lx, gy - lh * 0.15], [lx, gy - 1.6 * U]], 0.6, ink, 0.6);
-        poly(S, [[lx - lw * 0.42, gy - lh * 0.15], [lx + lw * 0.42, gy - lh * 0.15], [lx + lw * 0.1, gy - lh * 0.24], [lx - lw * 0.1, gy - lh * 0.24]], veil(S, nightify(hex('#8a2925')), 0.12));
-        line(S, [[lx, gy - lh * 0.24], [lx, gy - lh * 0.29]], 0.9, ink, 0.85);
-        line(S, [[lx - lw * 0.62, gy - 3.4 * U], [lx + lw * 0.62, gy - 3.4 * U]], 0.7, ink, 0.6);
-        // keeper's cottage
-        const cx0 = lx + lw * 0.9, cx1 = lx + lw * 2.9, cb = lb + 2 * U, chh = lw * 0.9;
-        const cwall = veil(S, nightify(hex('#efe7d6')), 0.15);
-        poly(S, rect(cx0, cb - chh, cx1, cb), tone(p, cwall, sideL ? 0.5 : -0.25));
-        poly(S, [[cx0 - 1.5 * U, cb - chh], [(cx0 + cx1) / 2, cb - chh * 1.75], [cx1 + 1.5 * U, cb - chh]], tone(p, veil(S, p.roof[0], 0.15), 0.2));
-        const won = p.lightsK > 0.5;
-        poly(S, rect(cx0 + lw * 0.45, cb - chh * 0.68, cx0 + lw * 0.75, cb - chh * 0.3), won ? p.lights[0] : mix(ink, cwall, 0.3), 1);
-        if (won) addLight(S, cx0 + lw * 0.6, cb - chh * 0.5, 0.1, 0.8);
+        const lx = W * 0.81, lb = at(L.top, lx) + 3 * U;
+        const lh = Math.min(H * 0.149, (lb - S.openY * 0.105) / 1.32);
+        const lw = Math.min(22 * U, lh * 0.34, W * 0.048), gy = lb - lh;
+        L.lamp = { x: lx, y: gy - lh * 0.085 };
+        const nightify = c => p.night ? mix(desat(c, 0.38), [20, 31, 54], 0.56) : c;
+        const haze = p.fog ? 0.43 : 0.19;
+        const white = veil(S, nightify([245, 226, 192]), haze);
+        const red = veil(S, nightify([178, 64, 50]), haze);
+        const ink = veil(S, mix(p.far, p.trunk, 0.70), haze * 0.68);
+        const grass = tone(p, mix(p.foliage[0], p.rock[3], 0.37), -0.35);
+        const cx0 = lx + lw * 0.94, cx1 = lx + lw * 3.03, cx = (cx0 + cx1) / 2;
+        const cb = at(L.top, cx) + 3.5 * U, ch = lw * 0.78;
+        contact(S, R, lx + lw * 0.45, lb + 2 * U, lw * 1.44, 3.9 * U, grass, 20);
+        contact(S, R, cx + lw * 0.42, cb + U, lw * 1.63, 4 * U, grass, 16);
+        const rows = Math.max(12, Math.ceil(lh / (2.4 * U)));
+        for (let i = 0; i < rows; i++) {
+          const t = (i + .53) / rows, y = lb - lh * t, width = lw * (1 - t * 0.28);
+          const edge = Math.sin(i * 1.7) * 0.011;
+          const color = (t > .37 + edge && t < .54 + edge) || (t > .72 + edge && t < .84 + edge) ? red : white;
+          const c = mix(color, p.shadeTint, (p.night ? 0.12 : 0.27) * (0.74 + R() * 0.27));
+          const light = tone(p, mix(color, p.glow, (p.night ? .11 : .27) * R()), .47 + R() * .5);
+          mark(S, lx + width * .07, y, width * 1.02, lh / rows * 1.62, -0.08 + (R() - .5) * .18, c, .97);
+          mark(S, lx - width * (.18 + R() * .065), y - U * .34, width * .58, lh / rows * (1.26 + R() * .34), -0.13, light, .96);
+          if (i % 5 === 1) mark(S, lx + width * .33, y - U, width * .24, .83 * U, .09, tone(p, c, -.41), .62);
+        }
+        line(S, [[lx - lw * .19, lb - U], [lx - lw * .16, lb - lh * .10]], lw * .19 / U, mix(ink, white, .16));
+        mark(S, lx - lw * .14, lb - lh * .103, lw * .24, 1.3 * U, -.13, tone(p, white, .42));
+        mark(S, lx, gy + U * .3, lw * 1.16, 3.2 * U, -.035, ink, .98);
+        const glass = p.lightsK > .45 ? p.lights[2] : veil(S, mix([70, 91, 99], p.skyLow, .32), haze);
+        for (const d of [-.23, -.06, .14, .27]) {
+          const h = lh * (.105 + R() * .049);
+          mark(S, lx + lw * d, gy - h * .52 - U * 1.2, h, lw * (.16 + R() * .06), Math.PI / 2,
+            mix(glass, ink, (d + .23) * .79), .94);
+        }
+        const cap = veil(S, nightify([119, 49, 42]), haze);
+        for (let j = 0; j < 5; j++) {
+          const t = (j + .4) / 5;
+          mark(S, lx - lw * t * .045, gy - lh * (.158 + t * .098), lw * (.82 - t * .69), lh * .033,
+            -.11 + t * .17, tone(p, mix(cap, red, 0.42 - t * .13), .31 - t * .62));
+        }
+        mark(S, lx, gy - lh * .271, lh * .076, 1.14 * U, Math.PI / 2, ink, .88);
+        const wall = veil(S, nightify([220, 197, 157]), haze);
+        poly(S, rect(cx0, cb - ch, cx1, cb), tone(p, wall, .27));
+        poly(S, rect(cx + lw * .34, cb - ch, cx1, cb), tone(p, mix(wall, p.shadeTint, .14), -.36), .94);
+        const roof = veil(S, p.roof[0], haze);
+        poly(S, [[cx0 - lw * .19, cb - ch], [cx - lw * .40, cb - ch * 1.66],
+          [cx + lw * .49, cb - ch * 1.59], [cx1 + lw * .18, cb - ch]], tone(p, roof, .27));
+        for (let i = 0; i < 7; i++) {
+          const y = cb - ch * (1.04 + i * .075);
+          mark(S, cx + lw * (.22 + (R() - .5) * .71), y, lw * (.37 + R() * .75), .91 * U, -.042,
+            tone(p, roof, (i % 2 ? -.55 : .57)), .65);
+        }
+        mark(S, cx - lw * .47, cb - ch * 1.63, ch * .49, lw * .16, -Math.PI / 2, tone(p, roof, -.31), .94);
+        const window = p.lightsK > .45 ? p.lights[0] : mix(ink, wall, .26);
+        for (const f of [.31, .64]) {
+          const x = lerp(cx0, cx1, f);
+          mark(S, x, cb - ch * .59, ch * .35, lw * .18, Math.PI / 2, window, .95);
+          mark(S, x, cb - ch * .40, lw * .26, 1.05 * U, -.07, tone(p, wall, .53), .85);
+          if (p.lightsK > .45) addLight(S, x, cb - ch * .6, .09, .79);
+        }
+        for (let i = 0; i < 54; i++) {
+          const x = lx + lw * (-1.17 + R() * 4.9), y = at(L.top, x) + U * (2.4 + R() * 6.2);
+          const c = tone(p, mix(p.grass[0], p.grass[3], R() ** 1.55), .14 + R() * .44);
+          mark(S, x, y, (3.2 + R() * 6.6) * U, (.64 + R() * 1.14) * U, -1.4 + (R() - .5) * .91, snowy(S, c, .73), .86);
+        }
         const salt = mix(p.cloud, p.water, 0.28);
         for (let j = 0; j < 145; j++) {
           const t = R(), x = xh0 + (W - xh0) * t;
@@ -1395,9 +1501,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
       },
       probe(S, x, y) {
         const L = S.L, p = S.pal, s = S.seed % 997, hz = S.hzY;
-        const lh = L.lh;
-        if (y < lh.base && y > lh.base - lh.h * 1.3 && Math.abs(x - lh.x) < lh.w * 0.62)
-          return { c: veil(S, tone(p, p.wall[2], sunSide(S, lh.x) * (x - lh.x) / lh.w), 0.15), st: 'ink', ls: 0.5 };
         // headland
         if (x >= L.xh0) {
           const top = at(L.top, x), base = at(L.base, x);
@@ -1478,170 +1581,179 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     // ---------------------------------------------------------------- JARDÍN
     {
       id: 'jardin',
-      sun: () => [0.62, 0.10],
-      clouds: () => ({ fair: [1, 2], golden: [1, 2], band: [0.2, 0.4] }),
+      sun: () => [0.55, 0.10],
+      clouds: () => ({ fair: [2, 3], golden: [2, 3], band: [0.37, 0.68] }),
       layout(S, R) {
-        const L = S.L, s = S.seed % 997, sp = SPAN, p = S.pal;
-        const eye = Math.min(H * 0.54, S.openY);
-        S.hzY = eye * 0.54;
-        L.bank = colArr(x => S.hzY + Math.sin(x / sp * 9 + s) * 5 * U + (fbm(x / sp * 14, 1.1, s + 3, 2) - 0.5) * 10 * U);
-        L.back = colArr(x => at(L.bank, x) - eye * (0.22 + 0.13 * fbm(x / sp * 6, 2.2, s + 5, 3)));
-        const narrow = W < H;
-        L.wl = narrow ? 0.17 : 0.23;
-        // tree crowns along the far bank, each its own green, lit from the sun's side
+        const L = S.L, p = S.pal;
+        const eye = Math.min(S.openY, H * 0.59);
+        const span = Math.min(W * 0.67, eye * 1.9), left = W * 0.53 - span / 2, right = left + span;
+        const base = eye * 0.66, rise = eye * 0.155, thick = eye * 0.079;
+        S.hzY = eye * 0.43;
+        L.bank = colArr(x => base + thick * 0.45 -
+          Math.sin(Math.PI * clamp((x - left) / span)) * eye * 0.24 +
+          (vnoise(x / W * 13, 3, S.seed) - 0.5) * eye * 0.055);
         L.crowns = [];
-        const n = narrow ? 5 : 8;
-        for (let i = 0; i < n; i++) {
-          const x = W * (i + 0.2 + R() * 0.6) / n, r = eye * (0.105 + R() * 0.135) * (narrow ? 0.9 : 1);
-          const cy = at(L.bank, x) - r * (0.75 + R() * 0.44);
-          L.crowns.push({ x, cy, r, ry: r * (0.85 + R() * 0.3), tint: R(), seed: s + i * 17 });
+        const groves = [
+          [0.025, .24, .18, .24, .47], [.19, .3, .16, .17, .39], [.34, .36, .12, .13, .54],
+          [.46, .39, .104, .091, .73], [.65, .38, .122, .13, .53],
+          [.77, .26, .117, .217, .35], [.89, .26, .13, .18, .23], [.99, .26, .16, .214, .28],
+          [.14, .46, .155, .124, .18], [.32, .47, .095, .104, .23],
+          [.70, .45, .11, .103, .24], [.88, .45, .17, .125, .16]
+        ];
+        for (const [x, y, w, h, distance] of groves) {
+          const rx = Math.min(W * w, eye * 0.56), ry = eye * h;
+          for (let i = 0; i < 4; i++) {
+            const t = i / 3 - 0.5;
+            L.crowns.push({ x: W * x + rx * (t + (R() - 0.5) * 0.33), y: eye * y + ry * (Math.abs(t) * 0.63 + (R() - 0.5) * 0.31),
+              rx: rx * (0.37 + R() * 0.33), ry: ry * (0.57 + R() * 0.33), distance, color: R() });
+          }
         }
-        L.crowns.sort((a, b) => a.cy - b.cy);
-        // Arched wooden Monet bridge sits cleanly ABOVE the postcard in full view!
-        L.bx0 = W * (narrow ? 0.13 : 0.24); L.bx1 = W * (narrow ? 0.87 : 0.76);
-        L.byb = eye * 0.742; L.bah = eye * 0.123;
-        L.bdt = Math.min(10 * U, eye * 0.035); L.brh = Math.min(23 * U, eye * 0.081);
-        const deckY = t => L.byb - L.bah * Math.sin(Math.PI * t);
-        const wood = mix(p.wood, p.foliage[3], 0.66), ink = mix(wood, p.waterDeep, 0.34), dim = mix(ink, p.water, 0.33);
-        const railLight = tone(p, mix(wood, p.wall[1], 0.46), 0.6);
-        const top = [], bot = [], rail = [], railR = [], deckR = [];
-        for (let i = 0; i <= 30; i++) {
-          const t = i / 30, x = lerp(L.bx0, L.bx1, t), dy = deckY(t);
-          top.push([x, dy - L.bdt]); bot.unshift([x, dy]);
-          rail.push([x, dy - L.bdt - L.brh]);
-          const wob = Math.sin(i * 1.56) * 1.4 * U;
-          railR.push([x + wob, 2 * L.byb - (dy - L.bdt - L.brh) + wob * 0.6]);
-          deckR.push([x, 2 * L.byb - dy + L.bdt * 0.5 + wob * 0.5]);
+        const leafCount = S.thumb ? 455 : 1140;
+        for (let i = 0; i < leafCount; i++) {
+          const crown = L.crowns[i % L.crowns.length], a = R() * TAU, r = Math.sqrt(R());
+          const x = crown.x + Math.cos(a) * r * crown.rx, y = crown.y + Math.sin(a) * r * crown.ry;
+          const paint = gardenCrown(S, x, y);
+          if (!paint || y > at(L.bank, x)) continue;
+          const len = Math.min(crown.rx, crown.ry) * (0.09 + R() * 0.34);
+          mark(S, x, y, len, len * (0.34 + R() * 0.31), paint.ang, paint.c, 0.69 + R() * 0.28);
         }
-        line(S, deckR, L.bdt / U * 0.8, dim, 0.5);
-        poly(S, top.concat(bot), tone(p, wood, -0.3));
-        line(S, top, 1.55, railLight, 0.94);
-        line(S, rail, 2.3, tone(p, ink, -0.5), 0.92);
-        line(S, rail.map(([x, y]) => [x, y - 1.1 * U]), 0.93, railLight, 0.94);
-        for (let j = 1; j < railR.length; j += 3) line(S, railR.slice(j - 1, j + 1), 1.2, dim, 0.54);
-        const posts = Math.max(6, Math.round((L.bx1 - L.bx0) / (21 * U)));
+
+        const bridge = t => base - rise * Math.sin(Math.PI * clamp(t)) ** 0.76;
+        L.bridge = { left, right, span, base, thick, bridge };
+        const stone = veil(S, mix(p.rock[0], p.wood, 0.42), 0.13);
+        const mortar = tone(p, mix(p.wood, p.rock[3], 0.76), -0.48);
+        const waterShadow = mix(mortar, p.waterDeep, 0.62);
+        for (let i = 0; i < 146; i++) {
+          const t = R(), x = lerp(left, right, t), y = 2 * base - bridge(t) + (R() - 0.5) * thick * 1.85;
+          if (y > at(L.bank, x)) mark(S, x, y, span * (0.019 + R() * 0.064), (0.84 + R() * 3.1) * U,
+            0, mix(waterShadow, p.skyLow, R() * 0.43), 0.42 + R() * 0.31);
+        }
+        const path = Array.from({ length: 27 }, (_, i) => [lerp(left, right, i / 26), bridge(i / 26)]);
+        S.features.push({ bark: path.map(([x, y]) => [x, y + thick * 0.21, thick * 0.98]), c: mortar });
+        for (let i = 0; i < 34; i++) {
+          const t = (i + 0.2 + R() * 0.55) / 34, x = lerp(left, right, t), y = bridge(t);
+          const light = 0.22 + R() * 0.63 - Math.abs(t - 0.5) * 0.46;
+          const c = tone(p, mix(stone, i % 4 === 0 ? p.roof[2] : p.rock[2], light * 0.68), light - 0.19);
+          for (let j = 0; j < 3; j++) mark(S, x + (R() - 0.5) * span / 75, y + thick * (0.04 + 0.20 * j),
+            span / 33 * (0.71 + R() * 0.35), thick * (0.23 + R() * 0.17), (t - 0.5) * 0.52 + (R() - 0.5) * 0.2,
+            mix(c, mortar, j * 0.17), 0.94);
+          if (i % 3 === 0) mark(S, x, y + thick * 0.07, span / 41, 1.7 * U, (t - 0.5) * 0.63, tone(p, c, 0.36), 0.77);
+        }
+        line(S, path.map(([x, y]) => [x, y - thick * 0.28]), thick * 0.36 / U, tone(p, stone, 0.47), 0.98);
+        const timber = tone(p, mix(p.wood, p.foliage[1], 0.58), -0.19), rail = thick * 1.19;
+        const posts = W < H ? 8 : 12;
         for (let i = 0; i <= posts; i++) {
-          const t = i / posts, x = lerp(L.bx0, L.bx1, t), dy = deckY(t);
-          line(S, [[x, dy - L.bdt], [x, dy - L.bdt - L.brh - 1.5 * U]], 1.6, tone(p, ink, -0.25), 0.94);
-          accent(S, [[x - U, dy - L.bdt * 0.6], [x - U, dy - L.bdt - L.brh]], 0.7, railLight, 0.74);
-          line(S, [[x, 2 * L.byb - (dy - L.bdt)], [x + 1.5 * U, 2 * L.byb - (dy - L.bdt - L.brh)]], 0.9, dim, 0.38);
+          const t = i / posts, x = lerp(left, right, t), y = bridge(t);
+          line(S, [[x, y - thick * 0.3], [x + (R() - 0.5) * thick * 0.17, y - rail]], thick * 0.15 / U, timber, 0.95);
         }
-        for (const t of [0.03, 0.97]) {
-          const x = lerp(L.bx0, L.bx1, t);
-          line(S, [[x, deckY(t)], [x, L.byb + 4 * U]], 2.4, ink, 0.85);
-        }
-        if (!p.snow) {
-          const bed = [flank(S, false, 0.55, 0.15), flank(S, true, 0.62, 0.84)];
-          const petal = p.night ? [192, 180, 195] : [251, 194, 204];
-          for (let i = 0; i < 130; i++) {
-            const side = i % 2, x = clamp(bed[side] + (R() - 0.5) * W * 0.19, 3 * U, W - 3 * U);
-            const low = S.card && x > S.card.left && x < S.card.right ? S.openY : H * 0.95;
-            const y = lerp(L.byb * 1.13, low, R() ** 0.74);
-            const size = (3 + y / H * 14) * (0.44 + R() * 0.67) * U;
-            const green = tone(p, mix(p.foliage[1], p.foliage[4], R()), R() * 0.55);
-            spot(S, x, y + size * 0.15, size * 1.55, size * 0.36, 0, mix(p.waterDeep, p.foliage[0], 0.35), 0.72);
-            spot(S, x + size * 0.11, y, size * 1.47, size * 0.31, -0.05, green, 0.94);
-            if (!p.bare && R() > 0.81) {
-              const f = Math.max(1.7 * U, size * 0.39);
-              spot(S, x + f * 0.4, y - f * 0.56, f * 1.7, f * 0.61, -0.32, petal, 0.95);
-              spot(S, x, y - f * 0.7, f * 1.2, f * 0.42, -1.18, mix(petal, p.cloud, 0.46), 0.95);
-              spot(S, x - f * 0.43, y - f * 0.43, f * 1.25, f * 0.38, 0.37, petal, 0.9);
-              spot(S, x, y - f * 0.35, f * 0.61, f * 0.29, 0, mix(petal, p.sunCol, 0.7), 1);
+        line(S, path.map(([x, y]) => [x, y - rail]), thick * 0.168 / U, timber, 0.96);
+        line(S, path.map(([x, y]) => [x, y - rail - thick * 0.081]), thick * 0.065 / U, tone(p, mix(stone, p.foliage[3], 0.53), 0.44), 0.82);
+
+        const iris = p.night ? [133, 126, 178] : [142, 125, 190];
+        const rose = p.night ? [197, 152, 168] : [240, 166, 177];
+        for (const [x, side] of [[left, -1], [right, 1]]) {
+          const spread = span * 0.26;
+          contact(S, R, x, base + thick * 0.63, spread * 0.84, thick * 0.52, mix(p.foliage[0], p.waterDeep, 0.36));
+          for (let i = 0; i < 7; i++) foliage(S, R, x + side * (i / 7 - 0.13) * spread, base + (R() - 0.58) * thick,
+            spread * (0.12 + R() * 0.23), thick * (0.24 + R() * 0.63), 12, 0.06);
+          for (let i = 0; i < 63; i++) {
+            const cx = x + (R() - 0.32) * spread * side, cy = base + thick * (0.13 + R() * 0.68);
+            const len = thick * (0.16 + R() * 1.07), ang = -Math.PI / 2 + (R() - 0.5) * 1.16;
+            mark(S, cx, cy - len * 0.48, len, (0.61 + R() * 1.15) * U, ang, tone(p, mix(p.foliage[1], p.foliage[4], R()), R() - 0.3));
+            if (!p.bare && R() > 0.64) {
+              const color = mix(i % 3 ? iris : rose, p.cloud, R() * 0.37);
+              mark(S, cx - U * 0.85, cy - len * 0.88, 5.9 * U, 2.8 * U, -0.73, color);
+              mark(S, cx + U * 0.85, cy - len * 0.88 + U * 0.56, 4.1 * U, 2.2 * U, 0.62, mix(color, p.glow, 0.31));
             }
           }
         }
-        S.focus = { x: W * 0.5, y: L.byb - L.bah };
+
+        if (!p.snow) for (let bed = 0; bed < 10; bed++) {
+          const side = bed % 2 ? 1 : -1;
+          const x = W * (0.5 + side * (0.19 + R() * 0.26));
+          const low = S.card && x > S.card.left && x < S.card.right ? S.openY : H * 0.91;
+          const y = lerp(base + thick * 1.15, low, 0.13 + R() * 0.8);
+          for (let i = 0; i < 18; i++) {
+            const px = x + (R() - 0.5) * W * 0.18, py = y + (R() - 0.5) * (y / H * 51 + 15) * U;
+            const size = U * (2 + y / H * 17) * (0.53 + R() * 0.76);
+            const c = tone(p, mix(p.foliage[1], p.foliage[4], R() * 0.85), R() * 0.57);
+            mark(S, px, py + size * 0.19, size, size * 0.36, 0, mix(p.foliage[0], p.waterDeep, 0.52), 0.73);
+            S.features.push({ x: px - size * 0.08, y: py, radius: size * 0.58, shape: 0.35, c, a: 0.94 });
+            if (i % 3 === 0) mark(S, px - size * 0.23, py - size * 0.09, size * 0.48, size * 0.11, 0.06, tone(p, c, 0.53), 0.69);
+            if (!p.bare && i % 7 === 0) for (let j = -1; j <= 1; j++)
+              mark(S, px + j * size * 0.19, py - size * (0.39 - Math.abs(j) * 0.22),
+                size * 0.49, size * 0.22, j * 0.79 - Math.PI / 2, mix(rose, p.cloud, (1 - Math.abs(j)) * 0.57), 0.96);
+          }
+        }
+
+        for (const side of [-1, 1]) {
+          const X = u => (side < 0 ? u : 1 - u) * W;
+          const reach = side < 0 ? 0.34 : 0.25, top = eye * (side < 0 ? 0.22 : 0.27);
+          const width = Math.min(W * 0.02, eye * 0.075);
+          barkRibbon(S, [[X(-0.052), H * 0.64, width * 1.55], [X(0.004), base * 1.06, width],
+            [X(0.029), top + eye * 0.19, width * 0.85], [X(0.053), top, width * 0.53],
+            [X(0.038), top - eye * 0.31, width * 0.27]], p.trunk);
+          for (let b = 0; b < 3; b++) {
+            const bx = t => X(0.037 + reach * t * (0.96 - b * 0.22));
+            const by = t => top + eye * (b * 0.078 + t * (0.042 + b * 0.11) - Math.sin(t * 2.54) * (0.24 - b * 0.035));
+            barkRibbon(S, Array.from({ length: 9 }, (_, i) => {
+              const t = i / 8;
+              return [bx(t), by(t), width * (.58 - b * .083) * (1 - t * .91)];
+            }), p.trunk);
+            for (let i = 0; i < 16; i++) {
+              const t = (i + R()) / 16, x = bx(t), y = by(t);
+              const h = eye * (0.13 + R() ** 1.5 * (0.68 - t * 0.21)) * (1 - b * 0.10);
+              const lean = side * eye * (0.015 + R() * 0.064), shade = R();
+              const n = (S.thumb ? 7 : 11) + Math.floor((S.thumb ? 8 : 17) * h / eye);
+              if (!p.bare && i % 3 === 0) foliage(S, R, x, y + h * 0.12, Math.min(W * 0.057, eye * 0.102), h * 0.17, 13, 0.05);
+              for (let j = 0; j < n; j++) {
+                const f = (j + R()) / n;
+                const l = Math.min(h * .19, (7.9 + R() * 10) * U) * (1 - f * .64);
+                if (p.bare && j % 3) continue;
+                const c = tone(p, mix(p.bare ? p.trunk : p.foliage[1], p.foliage[4], clamp(shade * .75 + R() * .32 - f * .15)), shade * 1.32 - .41);
+                mark(S, x - lean * Math.sin(f * 2.7) + (R() - .5) * U * 4.3, y + h * f,
+                  l, l * (.18 + R() * .18), Math.PI / 2 + (j % 2 ? 1 : -1) * (.21 + R() * .59), c, .76 + R() * .23);
+              }
+            }
+          }
+        }
+        S.focus = { x: (left + right) / 2, y: base - rise };
         S.fireflies = true;
       },
-      probe(S, x, y, depth) {
-        const L = S.L, p = S.pal, s = S.seed % 997;
-        // willow curtains framing the sides
-        const u = x / W, wl = L.wl;
-        if (u < wl || u > 1 - wl) {
-          const e = u < wl ? (wl - u) / wl : (u - (1 - wl)) / wl;
-          if (e > 0.88 && y < H * 0.8) {
-            const d = Math.abs(x - (u < wl ? 0 : W));
-            if (d < (12 + 12 * (y / H)) * U) return { c: tone(p, p.trunk, -0.3 + (fbm(x * 0.1 / U, y * 0.02 / U, s, 2) - 0.5)), st: 'rock', ang: Math.PI / 2 };
-          }
-          const flow = y / (57 * U) + s, sx = x + Math.sin(flow) * 8 * U + (u < 0.5 ? -1 : 1) * y * 0.043;
-          const k = Math.floor(sx / (3.3 * U)), cluster = vnoise(k * 0.17, 2.2, s + 44);
-          const len = H * (0.13 + 0.53 * e * e + 0.23 * cluster + 0.09 * hash2(k, 7, s));
-          if (y < len) {
-            const gap = hash2(k, Math.floor(y / (24 * U)), s + 3);
-            const keep = BLOCK ? e > 0.3 || y < len * 0.6 : gap > 0.16 + (1 - e) * 0.42 + (p.bare ? 0.3 : 0);
-            if (!keep && y < at(L.back, x) && !BLOCK) { const sk = skyProbe(S, x, y); sk.ls = 0.3; sk.ws = 0.5; return sk; }
-            if (keep) {
-              const n = BLOCK ? 0.5 : hash2(k, 1, s + 5), v = y / len;
-              let c = p.bare ? mix(p.trunk, p.foliage[3], 0.45) : mix(p.foliage[1], p.foliage[4], clamp(0.2 + n * 0.6 - v * 0.2));
-              c = tone(p, c, (n - 0.4) * 1.2 + ((u < 0.5) === (S.sun.x < W / 2) ? 0.4 : -0.1) - v * 0.3);
-              return { c: snowy(S, c, 0.3), st: 'frond', ang: Math.PI / 2 - Math.cos(flow) * 0.14, ls: 0.72 + e * 0.54 };
-            }
-          }
-        }
-        const bank = at(L.bank, x);
-        const bt = (x - L.bx0) / (L.bx1 - L.bx0);
-        if (bt >= 0 && bt <= 1) {
-          const deck = L.byb - L.bah * Math.sin(Math.PI * bt);
-          if (y > deck - L.bdt && y < deck + 2 * U) return { c: tone(p, mix(p.wood, p.foliage[3], 0.58), y < deck - L.bdt * 0.6 ? 0.5 : -0.4), st: 'wall', ls: 0.5, ws: 0.5, ang: 0 };
-        }
+      probe(S, x, y) {
+        const L = S.L, p = S.pal, bank = at(L.bank, x);
         if (y < bank) {
-          // irises and grasses along the bank
-          if (y > bank - 7 * U) {
-            if (!BLOCK && p.season !== 'invierno' && hash2(Math.floor(x / (5 * U)), 3, s + 11) > 0.82) return { c: tone(p, hex(p.night ? '#3c3a5a' : '#6d5aa8'), 0.2), st: 'bloom' };
-            return { c: snowy(S, tone(p, mix(p.grass[1], p.grass[2], fbm(x * 0.1 / U, 1, s, 2)), 0.25), 0.6), st: 'grass', ang: -1.5, ls: 0.6 };
-          }
-          // crowns: separate volumes, lit tops, shaded undersides
-          for (let i = L.crowns.length - 1; i >= 0; i--) {
-            const c0 = L.crowns[i];
-            const dx = (x - c0.x) / c0.r, dy = (y - c0.cy) / c0.ry;
-            if (Math.abs(dx) > 1.18 || dy < -1.18) continue;
-            const nn = fbm(x * 0.045 / U, y * 0.05 / U, c0.seed, 2);
-            const d = dx * dx + dy * dy;
-            if (d < 1 + (nn - 0.5) * 0.9 || (y > c0.cy && Math.abs(dx) < 0.6 && y < bank)) {
-              const side = dx * sunSide(S, c0.x);
-              const f = clamp(-dy * 0.6 + side * 0.45 + (nn - 0.5) * 1.4, -1, 1);
-              const base = c0.tint < 0.25 ? mix(p.foliage[0], p.foliage[1], 0.5) : c0.tint < 0.6 ? p.foliage[2] : mix(p.foliage[2], p.foliage[3], 0.6);
-              let c = mix(base, f > 0 ? p.foliage[4] : p.foliage[0], Math.abs(f) * 0.55);
-              c = tone(p, c, f);
-              if (!BLOCK && p.season !== 'invierno' && c0.tint > 0.85 && nn > 0.62) c = mix(c, p.bloom[0], 0.6);
-              return mistify(S, { c: snowy(S, veil(S, c, 0.1 + (1 - y / bank) * 0.1), f > 0 ? 0.45 : 0.1), st: 'leaf', ang: (nn - 0.5) * 2.5, ls: 0.9 }, x, y, 0.6);
-            }
-          }
-          // the darker wood behind
-          const tb = at(L.back, x);
-          if (y > tb) {
-            const nn = fbm(x * 0.03 / U, y * 0.04 / U, s + 13, 3);
-            const c = tone(p, mix(p.foliage[0], p.foliage[2], nn * 0.8), (nn - 0.55) * 1.2 - 0.15);
-            return mistify(S, { c: snowy(S, veil(S, c, 0.3), 0.3), st: 'leaf', ang: (nn - 0.5) * 2, ls: 0.7 }, x, y, 0.7);
+          const foliage = gardenCrown(S, x, y);
+          if (foliage) return mistify(S, foliage, x, y, 0.75);
+          const t = clamp((x - L.bridge.left) / L.bridge.span);
+          const shore = (L.bridge.thick * (1.63 + 0.63 * Math.cos(t * TAU)) + 7 * U) *
+            (0.73 + vnoise(x / W * 17, 1.43, S.seed) * 0.53);
+          if (bank - y < shore) {
+            const f = fbm(x / (22 * U), y / (8 * U), S.seed + 41, 2);
+            const c = tone(p, mix(p.foliage[0], p.grass[3], 0.20 + f * 0.58), f - 0.21);
+            return { c: snowy(S, veil(S, c, 0.16), 0.62), st: 'grass', ls: 0.49 + f * 0.28 };
           }
           return null;
         }
-        // pond
-        const dv = clamp((y - bank) / (H - bank));
-        const [gu, gv] = gplane(S, x, y);
-        const pn = fbm(gu * 6 + 3, gv * 3.2, s + 21, 3);
-        if (dv > 0.12 && pn > 0.61 && !p.snow) {
-          const pc = mix(p.foliage[2], p.foliage[4], clamp((pn - 0.61) * 4.5));
-          if (!BLOCK && p.season !== 'invierno' && pn > 0.67 && hash2(Math.floor(gu * 26), Math.floor(gv * 5), s + 23) > 0.84)
-            return { c: hash2(Math.floor(gu * 26), 2, s) > 0.5 ? (p.night ? hex('#c9c3d6') : hex('#f6c6d2')) : (p.night ? hex('#d6d9e2') : hex('#fff4ea')), st: 'bloom', ls: 0.7 + dv * 0.8 };
-          return { c: tone(p, pc, (pn - 0.66) * 5), st: 'leaf', sy: 0.42, ls: 0.6 + dv * 0.7 };
+        const d = clamp((y - bank) / (H - bank)), s = S.seed % 997;
+        const wobble = Math.sin((y - bank) / (3.7 * U) + x / W * 4) * U * (0.5 + d * 5);
+        const sampleY = bank - (y - bank) * (0.88 - d * 0.37);
+        const ref = gardenCrown(S, x + wobble, sampleY);
+        const sky = skyCol(S, x, Math.max(0, sampleY));
+        let c = mix(ref ? ref.c : sky, p.waterDeep, 0.29 + d * 0.24);
+        c = mix(c, mix(p.water, p.foliage[2], 0.46), 0.21 + d * 0.12);
+        const n = vnoise(x / (39 * U), y / (3.2 * U), s + 71);
+        const beam = vnoise(x / (67 * U), y / (27 * U), s + 75);
+        c = mix(c, mix(sky, p.water, 0.25), smooth(0.41, 0.77, n) * smooth(0.32, 0.75, beam) * 0.69);
+        const b = L.bridge, t = (x + wobble - b.left) / b.span;
+        if (t > 0 && t < 1 && y >= b.base) {
+          const dy = Math.abs(y - 2 * b.base + b.bridge(t) - (n - 0.5) * b.thick * 0.73);
+          const strength = smooth(b.thick * 0.73, b.thick * 0.15, dy) * (0.43 + n * 0.26);
+          c = mix(c, mix(p.wood, p.waterDeep, 0.5), strength);
         }
-        if (dv > 0.12 && pn > 0.59 && !p.snow) return { c: tone(p, p.foliage[0], -0.4), st: 'leaf', sy: 0.4, ls: 0.5 + dv * 0.5 };
-        const wob = Math.sin(gv * 4 + fbm(gu * 3, gv, s + 25, 2) * 6) * 3 * U * (0.3 + dv);
-        let rc = null;
-        if (bt >= 0 && bt <= 1) {
-          const my = 2 * L.byb - y, deck = L.byb - L.bah * Math.sin(Math.PI * bt);
-          if (my > deck - L.bdt && my < deck + 3 * U) rc = mix(p.wood, p.waterDeep, 0.45);
-        }
-        if (!rc) {
-          const my = bank - (y - bank) * (bank / (H - bank + 1)) * 0.95;
-          rc = depth < 2 ? probe(S, x + wob, Math.max(2, my), depth + 1).c : p.foliage[1];
-        }
-        let c = mix(rc, p.waterDeep, 0.14 + dv * 0.18);
-        const rp = fbm(gu * 2, gv * 7, s + 27, 2);
-        if (rp > 0.58) c = mix(c, mix(p.skyLow, p.skyMid, 0.5), (rp - 0.58) * 1.4);
-        c = snowy(S, c, 0.25);
-        return mistify(S, { c, st: dv < 0.7 && rp < 0.58 ? 'refl' : 'water', ls: 0.5 + dv * 0.7 }, x, y, 0.6);
+        if (!BLOCK && S.sun.vis && n > 0.84 && beam > 0.53)
+          return { c: mix(c, p.glow, 0.49), st: 'glint', ls: 0.47 + d * 0.61, a: 0.66 };
+        return mistify(S, { c, st: 'water', ls: 0.53 + d * 0.85, ws: 0.43 + d * 0.64 }, x, y, 0.68 - d * 0.34);
       }
     },
 
@@ -1664,23 +1776,37 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
         const ox = flank(S, true, 0.5, W < H ? 0.774 : 0.82);
         const base = wideFlanks ? S.hzY + H * 0.062 : Math.min(S.openY * 0.98, S.hzY + H * 0.078);
         const rx = Math.min(W * 0.21, H * 0.19, base * 0.51, W - ox - 3 * U);
-        const ry = rx * 0.59, cy = base - rx * 0.92;
-        const blobs = [];
-        for (let k = 0; k < 8; k++) {
-          const a = k / 7 * Math.PI;
-          blobs.push({ x: ox + Math.cos(a) * rx * 0.62 + (R() - 0.5) * rx * 0.18,
-            y: cy - Math.sin(a) * ry * 0.52 + (R() - 0.4) * ry * 0.44, r: rx * (0.24 + R() * 0.24) });
+        const ry = rx * 0.64, cy = base - rx * 0.99;
+        L.ombu = { x: ox, base, rx };
+        const soil = tone(p, mix(p.foliage[0], p.trunk, 0.31), -0.55);
+        contact(S, R, ox + rx * 0.21, base + ry * 0.03, rx * 0.70, ry * 0.15, mix(soil, p.grass[0], 0.32), 18);
+        barkRibbon(S, [[ox, base + ry * 0.015, rx * 0.49], [ox - rx * 0.077, base - ry * 0.38, rx * 0.27],
+          [ox - rx * 0.053, base - ry * 0.75, rx * 0.19], [ox - rx * 0.18, cy + ry * 0.36, rx * 0.155],
+          [ox - rx * 0.17, cy - ry * 0.085, rx * 0.095], [ox - rx * 0.11, cy - ry * 0.34, rx * 0.052]], p.trunk);
+        for (let i = 0; i < 4; i++) {
+          const side = i % 2 ? 1 : -1, dx = side * rx * (0.18 + R() * 0.33);
+          barkRibbon(S, [[ox - rx * 0.062, cy + ry * (0.39 + R() * 0.51), rx * 0.153],
+            [ox + dx * 0.53, cy + ry * 0.19, rx * 0.101], [ox + dx, cy - ry * (0.22 + R() * 0.23), rx * 0.044]], p.trunk);
         }
-        blobs.push({ x: ox, y: cy - ry * 0.4, r: rx * 0.58 });
-        L.ombu = { x: ox, base, rx, ry, cy, blobs };
-        const bark = tone(p, mix(p.trunk, p.rock[3], 0.5), 0.34);
-        for (let k = 0; k < 6; k++) {
-          const a = (k - 2.6) * 0.13;
-          accent(S, [[ox + a * rx * 0.89, base + Math.abs(a) * ry * 0.11],
-            [ox + a * rx * 0.32 - rx * 0.035, base - ry * 0.23],
-            [ox + a * rx * 0.16 - rx * 0.057, cy + ry * (0.7 + Math.abs(a))]],
-            rx * (k % 2 ? 0.011 : 0.02) / U, k % 2 ? p.trunk : bark, 0.71);
+        for (const [dx, w] of [[-0.45, 0.125], [-0.23, 0.106], [0.27, 0.13], [0.52, 0.10]]) {
+          barkRibbon(S, [[ox, base - ry * 0.51, rx * w * 0.95],
+            [ox + rx * dx * 0.41, base - ry * 0.11, rx * w],
+            [ox + rx * dx, base + (R() - 0.39) * ry * 0.17, rx * w * 0.41]], p.trunk);
         }
+        for (let i = 0; i < 36; i++) {
+          const x = ox + (R() - 0.44) * rx * 1.28, y = base + (R() - 0.25) * ry * 0.31;
+          mark(S, x, y, ry * (0.057 + R() * 0.13), (0.53 + R() * 0.88) * U, -1.29 + (R() - 0.5) * 0.81,
+            tone(p, mix(p.grass[0], p.grass[2], R() * 0.78), -0.21 + R() * 0.57), 0.83);
+        }
+        const clusters = [
+          [-0.67, 0.01, 0.36, 0.41], [-0.49, -0.33, 0.37, 0.46], [-0.31, -0.51, 0.35, 0.49],
+          [-0.11, -0.62, 0.32, 0.41], [0.19, -0.48, 0.35, 0.49], [0.41, -0.33, 0.34, 0.45], [0.66, -0.08, 0.31, 0.43],
+          [-0.61, 0.28, 0.32, 0.35], [-0.23, 0.11, 0.35, 0.4], [0.19, 0.14, 0.32, 0.43], [0.52, 0.26, 0.31, 0.37],
+          [0.02, -0.23, 0.38, 0.46]
+        ];
+        for (const [x, y, w, h] of clusters) foliage(S, R,
+          ox + rx * (x + (R() - 0.5) * 0.068), cy + ry * (y + (R() - 0.5) * 0.11),
+          rx * w, ry * h, 35, 0.052);
         L.vp = flank(S, false, 0.79, 0.25);
         const fh = H - S.hzY;
         L.roadX = y => {
@@ -1721,43 +1847,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
           poly(S, rect(lx - U * 1.2, ly, lx + U * 1.2, ly + eh * 0.32), on ? p.lights[0] : mix(p.trunk, ewall, 0.31), 0.98);
           if (on) addLight(S, lx, ly, 0.05, 0.84);
         }
-        for (let i = 0; i < 262; i++) {
-          const x = ox + (R() - 0.5) * rx * 2.12, y = cy + (R() - 0.65) * ry * 2;
-          study(S, x, y, 0.61 + R() * 0.44);
-        }
         S.focus = { x: ox, y: cy };
       },
       probe(S, x, y) {
         const L = S.L, p = S.pal, s = S.seed % 997, hz = at(L.hz, x);
         const o = L.ombu;
-        if (Math.abs(x - o.x) < o.rx * 1.5 && y < o.base + 2 * U && y > o.cy - o.ry * 1.7) {
-          if (y > o.cy) {
-            const v = clamp((o.base - y) / (o.base - o.cy));
-            const tw = o.rx * (0.14 - 0.07 * v) + o.rx * 0.24 * Math.pow(1 - v, 5);
-            const dx = x - o.x - Math.sin(v * 3) * o.rx * 0.04;
-            if (Math.abs(dx) < tw) {
-              const side = dx / tw * sunSide(S, o.x);
-              const bark = fbm(x * 0.2 / U, y * 0.03 / U, s + 31, 2);
-              return { c: tone(p, mix(p.trunk, p.rock[3], bark * 0.4), side * 0.7 - 0.15), st: 'rock', ang: Math.PI / 2 + (bark - 0.5) * 0.4, ls: 0.6 };
-            }
-          }
-          let best = Infinity, b0 = null;
-          for (const b of o.blobs) {
-            const dx = (x - b.x) / b.r, dy = (y - b.y) / (b.r * 0.72);
-            const d = dx * dx + dy * dy;
-            if (d < best) { best = d; b0 = b; }
-          }
-          const n = fbm(x * 0.053 / U, y * 0.065 / U, s + 41, 2);
-          if (best < 1 + (n - 0.5) * 0.65) {
-            const vv = (y - b0.y) / (b0.r * 0.72), side = (x - b0.x) / b0.r * sunSide(S, o.x);
-            const f = -vv * 0.52 + side * 0.56 + (n - 0.5) * 1.6;
-            const middle = mix(p.foliage[1], p.foliage[3], clamp(0.38 + f));
-            let c = mix(middle, f > 0.35 ? p.foliage[4] : p.foliage[0], Math.abs(f - 0.35) * 0.39);
-            c = tone(p, c, f);
-            if (f > 0.5 && !p.night) c = mix(c, p.rim, (f - 0.5) * 0.3 * p.LI);
-            return mistify(S, { c: snowy(S, veil(S, c, 0.06), vv < 0 ? 0.4 : 0), st: 'leaf', ang: (n - 0.5) * 3, ls: 1.05 }, x, y, 0.4);
-          }
-        }
         const mt = at(L.monte, x);
         if (y < hz && y >= mt) {
           const n = fbm(x * 0.08 / U, y * 0.1 / U, s + 7, 2);
@@ -1830,6 +1924,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
           const bw = b.x1 - b.x0, top = qy - b.h;
           const wc = tone(p, b.wall, b.shade ? -0.35 : 0.3);
           poly(S, rect(b.x0, top, b.x1, qy), wc);
+          for (let k = 0; k < 9; k++) {
+            const x = lerp(b.x0, b.x1, 0.16 + R() * 0.69), y = top + (0.12 + R() * 0.84) * b.h;
+            mark(S, x, y, bw * (0.09 + R() * 0.23), (0.8 + R() * 1.48) * U, -0.07 + (R() - 0.5) * 0.23,
+              tone(p, mix(wc, k % 2 ? p.rock[2] : p.rock[1], 0.34), (k % 2 ? 0.47 : -0.44)), 0.55);
+          }
           const sunR = S.sun.x > (b.x0 + b.x1) / 2;
           poly(S, sunR ? rect(b.x0, top, b.x0 + bw * 0.12, qy) : rect(b.x1 - bw * 0.12, top, b.x1, qy), tone(p, wc, -0.5), 0.8);
           if (b.pitch) {
@@ -1841,15 +1940,22 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
           for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
             const h = hash2(b.seed * 31 + c, r, s + 61);
             if (h < 0.25) continue;
-            const wx = b.x0 + (c + 0.5) * bw / cols, wy = qy - (r + 0.5) * b.h / rows;
+            const wx = b.x0 + (c + 0.36 + h * 0.23) * bw / cols, wy = qy - (r + 0.47 + h * 0.09) * b.h / rows;
             const on = p.lightsK && h > 0.35 && hash2(b.seed, c * 7 + r, s + 63) < 0.35 && h < 0.35 + p.lightsK * 0.6;
-            poly(S, rect(wx - 1.6 * U, wy - 2.6 * U, wx + 1.6 * U, wy + 2.4 * U), on ? pick(p.lights, h) : winDark, on ? 1 : 0.85);
-            accent(S, [[wx - 1.7 * U, wy + 2.45 * U], [wx + 1.7 * U, wy + 2.45 * U]], 0.63, tone(p, wc, 0.58), 0.75);
+            mark(S, wx, wy, (3.8 + h * 2.1) * U, (1.9 + h * 1.32) * U, Math.PI / 2 - (h - 0.5) * 0.21,
+              on ? pick(p.lights, h) : mix(winDark, wc, h * 0.35), 0.91);
+            mark(S, wx, wy + 2.7 * U, 3.2 * U, 0.83 * U, -0.065, tone(p, wc, 0.58), 0.76);
             if (on) addLight(S, wx, wy, h, 0.6);
           }
         }
         poly(S, rect(-2, qy, W + 2, hz), veil(S, tone(p, mix(p.rock[3], p.far, 0.35), -0.35), vk * 0.8));
-        line(S, [[-2, qy], [W + 2, qy]], 1.3, veil(S, tone(p, p.rock[2], 0.5), vk * 0.8), 0.8);
+        for (let x = 0; x < W; x += U * (6 + R() * 16)) {
+          const color = mix(p.rock[2], p.trunk, R() * 0.49);
+          mark(S, x, qy + (R() - 0.5) * 2 * U, U * (6 + R() * 18), U * (0.72 + R() * 1.25), (R() - 0.5) * 0.14,
+            veil(S, tone(p, color, 0.35), vk * 0.8), 0.71);
+          mark(S, x + U * 1.43, hz + (1 + R() * 3.4) * U, U * (6 + R() * 16), U * (0.76 + R() * 1.85), 0,
+            mix(p.waterDeep, p.rock[3], 0.23), 0.43 + R() * 0.26);
+        }
         // bell tower soaring cleanly above the left side of the postcard
         const tw = { x: W * 0.21, w: Math.min(20 * U, hz * 0.16), h: Math.min(hz * 0.57, 157 * U) };
         L.tower = tw;
@@ -1890,12 +1996,22 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
           let hc = b.col;
           if (p.night) hc = mix(desat(hc, 0.4), hex('#0e1628'), 0.6);
           hc = veil(S, hc, 0.15);
-          const hp = [], rp = [];
+          const hp = [];
           for (let j = 0; j <= 16; j++) { const t = j / 16; hp.push([bx - Lh / 2 + Lh * t, hullTop(t)]); }
-          for (let j = 16; j >= 0; j--) { const t = j / 16; hp.push([bx - Lh / 2 + Lh * (0.06 + t * 0.88), wy]); rp.push([bx - Lh / 2 + Lh * t, 2 * wy - hullTop(t) + Math.sin(j) * U]); }
-          poly(S, rp.concat(hp.slice(0, 17).map(q => [q[0], wy + 0.5 * U])), mix(hc, p.waterDeep, 0.45), 0.55);
+          for (let j = 16; j >= 0; j--) { const t = j / 16; hp.push([bx - Lh / 2 + Lh * (0.06 + t * 0.88), wy]); }
+          contact(S, R, bx + Lh * 0.05, wy + 2 * U, Lh * 0.46, b.hh * 0.43, mix(hc, p.waterDeep, 0.63), 19);
+          for (let j = 0; j < 22; j++) {
+            const t = R(), y = wy + b.hh * (0.38 + R() * 1.59);
+            mark(S, bx + (t - 0.5) * Lh * 0.94, y, Lh * (0.11 + R() * 0.44), U * (0.63 + R() * 1.42),
+              0, mix(hc, j % 4 ? p.waterDeep : p.skyLow, 0.44 + R() * 0.29), 0.63);
+          }
           poly(S, hp, tone(p, hc, -0.15));
           line(S, hp.slice(0, 17), 1.3, tone(p, mix(hc, p.cloud, 0.4), 0.5), 0.8);
+          for (let j = 0; j < 12; j++) {
+            const t = 0.13 + R() * 0.73, x = bx + (t - 0.5) * Lh, y = lerp(hullTop(t), wy, 0.28 + R() * 0.51);
+            mark(S, x, y, Lh * (0.09 + R() * 0.14), U * (0.65 + R() * 1.08), -0.03 + (R() - 0.5) * 0.16,
+              tone(p, mix(hc, p.skyLow, 0.21), j % 2 ? 0.35 : -0.4), 0.72);
+          }
           if (b.cabin) poly(S, rect(bx - Lh * 0.18, hullTop(0.45) - b.hh * 0.7, bx + Lh * 0.06, hullTop(0.45) + U), tone(p, veil(S, p.night ? hex('#3a4252') : hex('#ebe4d4'), 0.15), sunSide(S, bx) * 0.4));
           const mx = bx + Lh * 0.06, mt = wy - Lh * 1.48;
           const mink = veil(S, mix(p.far, [20, 22, 30], 0.6), 0.1);
@@ -1921,9 +2037,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
         const rope = mix(p.wood, [60, 50, 40], 0.4);
         for (const pl of L.piles) {
           const sunR = S.sun.x > pl.x, hw = pl.w / 2;
-          poly(S, rect(pl.x - hw, pl.top, pl.x + hw, H + 4), tone(p, mix(p.wood, p.trunk, 0.6), -0.35), 0.92);
-          poly(S, sunR ? rect(pl.x, pl.top, pl.x + hw, H + 4) : rect(pl.x - hw, pl.top, pl.x, H + 4), tone(p, mix(p.wood, p.trunk, 0.45), 0.45), 0.85);
-          poly(S, [[pl.x - hw, pl.top], [pl.x, pl.top - 2.5 * U], [pl.x + hw, pl.top]], tone(p, snowy(S, p.wood), 0.6), 0.9);
+          barkRibbon(S, [[pl.x - hw * 0.14, H + 5, pl.w * 1.08], [pl.x + hw * 0.13, lerp(pl.top, H, 0.56), pl.w],
+            [pl.x, pl.top, pl.w * 0.89]], mix(p.wood, p.trunk, 0.65));
+          mark(S, pl.x, pl.top - 0.48 * U, pl.w * 0.96, 2.8 * U, sunR ? -0.14 : 0.14, tone(p, snowy(S, p.wood), 0.57), 0.94);
           for (let j = 0; j < 12; j++) {
             const y = pl.top + R() * (H - pl.top), x = pl.x + (R() - 0.5) * hw * 1.65;
             spot(S, x, y, (8 + R() * 22) * U, U * 0.8, Math.PI / 2, tone(p, mix(p.trunk, p.wood, j % 2 ? 0.23 : 0.79), j % 2 ? -0.33 : 0.46), 0.65);
@@ -1952,15 +2068,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
       },
       probe(S, x, y, depth) {
         const L = S.L, p = S.pal, s = S.seed % 997, hz = S.hzY, qy = L.qy;
-        for (const pl of L.piles) {
-          if (y > pl.top && Math.abs(x - pl.x) < pl.w / 2) {
-            const side = (x - pl.x) / (pl.w / 2) * sunSide(S, pl.x);
-            const g = fbm(x * 0.15 / U, y * 0.02 / U, s + 3, 2);
-            let c = tone(p, mix(p.wood, p.trunk, 0.5 + g * 0.4), side * 0.7 - 0.1);
-            if (y - pl.top < 3 * U) c = tone(p, c, 0.5);
-            return { c: snowy(S, c, y - pl.top < 4 * U ? 0.8 : 0), st: 'rock', ang: Math.PI / 2, ls: 0.8 };
-          }
-        }
         for (const b of L.boats) { const r = boatAt(S, b, x, y); if (r) return r; }
         const tw = L.tower;
         if (Math.abs(x - tw.x) < tw.w * 0.55 && y < qy && y > qy - tw.h * 1.2)
@@ -2017,10 +2124,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   }
 
   // ---------- scenes ----------
-  function makeScene(placeIdx, season, weather, night, seed, card = null) {
+  function makeScene(placeIdx, season, weather, night, seed, card = null, thumb = false) {
     const P = PLACES[placeIdx];
     const openY = card ? clamp(card.top - Math.max(9 * U, 4), H * 0.13, H) : H * 0.82;
-    const S = { P, pal: buildPalette(season, weather, night), seed, card, openY, L: {}, features: [], accents: [], lights: [], clouds: [], hzY: H * 0.5, focus: { x: W / 2, y: H / 2 } };
+    const S = { P, pal: buildPalette(season, weather, night), seed, card, openY, thumb, L: {}, features: [], accents: [], lights: [], clouds: [], hzY: H * 0.5, focus: { x: W / 2, y: H / 2 } };
     const R = mulberry32(seed * 7 + 13);
     const sp = P.sun(S);
     const sx = P.id === 'costa' ? flank(S, false, 0.68, sp[0]) : W * sp[0];
@@ -2029,7 +2136,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     S.sun.y = clamp(S.sun.y, S.sun.r * 1.35, S.hzY * 0.71);
     S.clouds = makeClouds(S, mulberry32(seed + 101));
     S.stars = [];
-    if (night && S.pal.clouds === 'night') {
+    if (!thumb && night && S.pal.clouds === 'night') {
       const r = mulberry32(seed + 303);
       for (let i = 0; i < 220; i++) {
         const x = r() * W, y = Math.pow(r(), 1.4) * S.hzY * 0.92;
@@ -2057,13 +2164,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   }
 
   function drawFeature(g, f, R, opacity = 1) {
-    if (f.poly) {
-      g.fillStyle = rgb(f.c);
-      g.globalAlpha = f.a * opacity;
-      g.beginPath();
-      g.moveTo(f.poly[0][0], f.poly[0][1]);
-      for (let i = 1; i < f.poly.length; i++) g.lineTo(f.poly[i][0], f.poly[i][1]);
-      g.closePath(); g.fill(); g.globalAlpha = 1;
+    if (f.bark) {
+      paintBark(g, f.bark, f.c, R);
+    } else if (f.radius != null) {
+      dab(g, f.x, f.y, f.radius, f.c, f.a * opacity, R, 1.18, f.shape || 0.83, 0.43);
+    } else if (f.poly) {
+      brushMass(g, f.poly, f.c, f.a * opacity, R);
     } else if (f.pts) {
       penLine(g, f.pts, f.w * U, f.c, f.a * opacity, R);
     } else {
@@ -2249,11 +2355,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     { kind: 'ground', rate: 7400 },
     { kind: 'scumble', n: 1400, rate: 1120, sc: 1.25 },
     { kind: 'celestial', rate: 60 },
-    { kind: 'structure', rate: 700, opacity: 0.74 },
-    { kind: 'scumble', n: 2080, rate: 1160, sc: 0.91 },
-    { kind: 'finish', rate: 1050, opacity: 1 },
-    { kind: 'scumble', n: 2050, rate: 1300, sc: 0.58 },
-    { kind: 'accents', rate: 800, opacity: 1 }
+    { kind: 'scumble', n: 1880, rate: 1460, sc: 0.91 },
+    { kind: 'scumble', n: 1960, rate: 1620, sc: 0.58 },
+    { kind: 'structure', rate: 1900, opacity: 1 },
+    { kind: 'accents', rate: 1700, opacity: 1 }
   ];
   const progEl = $('#paint-prog'), PAINT_BUDGET = 4;
   function setProgress(ratio, done) {
@@ -2264,8 +2369,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   }
 
   function makeJob(g, scene, thumb = false) {
-    const cols = Math.ceil(W / (U * (thumb ? 26 : 11.8)));
-    const rows = Math.ceil(H / (U * (thumb ? 24 : 10.4)));
+    const cell = thumb ? 15 : scene.P.id === 'jardin' ? 8.3 : 10.1;
+    const cols = Math.ceil(W / (U * cell));
+    const rows = Math.ceil(H / (U * cell));
     const ground = mk(cols, rows).getContext('2d'), pixels = ground.createImageData(cols, rows);
     const scale = thumb ? 0.25 : 1;
     const steps = PLAN.map(step => {
@@ -2372,7 +2478,19 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
       const b = j.bursts[0], R = j.R;
       for (let i = 0; i < 8 && b.n > 0 && performance.now() < deadline; i++, b.n--) {
         const a = R() * TAU, r = Math.sqrt(R()) * 58 * U;
-        strokeAt(j.g, S, b.x + Math.cos(a) * r, b.y + Math.sin(a) * r * 0.8, 0.88, R);
+        const x = b.x + Math.cos(a) * r, y = b.y + Math.sin(a) * r * 0.8;
+        if (!b.sample) strokeAt(j.g, S, x, y, 0.88, R);
+        else {
+          const d = b.sample.data, u = Math.round(x * pc.width / W) - b.sx, v = Math.round(y * pc.height / H) - b.sy;
+          if (u < 2 || u >= b.sample.width - 2 || v < 2 || v >= b.sample.height - 2) continue;
+          const k = (v * b.sample.width + u) * 4, c = [d[k], d[k + 1], d[k + 2]];
+          const kx = k + 8, ky = k + b.sample.width * 8;
+          // Pick up the finished pigment rather than repainting from the underpainting.
+          const dx = Math.abs(lum(c) - (d[kx] * 0.3 + d[kx + 1] * 0.55 + d[kx + 2] * 0.15));
+          const dy = Math.abs(lum(c) - (d[ky] * 0.3 + d[ky + 1] * 0.55 + d[ky + 2] * 0.15));
+          bristle(j.g, x, y, (3 + R() * 8) * U, (0.9 + R() * 1.3) * U, dx > dy + 7 ? Math.PI / 2 : 0,
+            jit(c, 10, R), 0.75, R, 0.3);
+        }
       }
       if (!b.n) j.bursts.shift();
     }
@@ -2808,11 +2926,28 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   fold.addEventListener('click', doFold);
   mini.addEventListener('click', unfold);
 
-  // tapping the painting adds a burst of strokes there (works both while painting and once finished!)
+  function samplePaintPatch(x, y, w, h) {
+    const c = mk(w, h), g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(pc, x, y, w, h, 0, 0, w, h);
+    return g.getImageData(0, 0, w, h);
+  }
+
+  // Taps add localized strokes before or after the main painting finishes.
   pc.addEventListener('pointerdown', e => {
-    if (!job || REDUCED || st.paused) return;
+    if (!job || REDUCED || st.paused || job.bursts.length >= 3) return;
     const r = pc.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    job.bursts.push({ x, y, n: 36 }); FX.rings.push({ x, y, t: performance.now() });
+    const b = { x, y, n: 36 };
+    const phase = job.steps[job.step]?.kind;
+    if (job.done || phase === 'structure' || phase === 'accents') {
+      const dx = pc.width / W, dy = pc.height / H, radius = 62 * U;
+      b.sx = Math.max(0, Math.floor((x - radius) * dx));
+      b.sy = Math.max(0, Math.floor((y - radius) * dy));
+      const w = Math.min(pc.width - b.sx, Math.ceil(2 * radius * dx));
+      const h = Math.min(pc.height - b.sy, Math.ceil(2 * radius * dy));
+      b.sample = samplePaintPatch(b.sx, b.sy, w, h);
+    }
+    job.bursts.push(b);
+    FX.rings.push({ x, y, t: performance.now() });
     wake();
   });
 
@@ -2850,7 +2985,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
       const w = Math.max(40, cv.clientWidth || 110), h = Math.max(30, cv.clientHeight || 40);
       const canvas = mk(w * 2, h * 2);
       setView(canvas.width, canvas.height, true);
-      thumbJob = { cv, w, h, paint: makeJob(canvas.getContext('2d'), makeScene(i, st.season, engineWx(), isNight(), st.seeds[i]), true) };
+      thumbJob = { cv, w, h, paint: makeJob(canvas.getContext('2d'), makeScene(i, st.season, engineWx(), isNight(), st.seeds[i], null, true), true) };
     }
     const t = thumbJob, src = t.paint.g.canvas;
     setView(src.width, src.height, true);

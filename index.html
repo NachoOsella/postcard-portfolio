@@ -88,7 +88,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   opacity: 0.22;
 }
 
-/* ---------- the card (positioned in the lower third so hero scenery breathes above & beside it!) ---------- */
+/* ---------- postcard ---------- */
 .folio .folio-stage {
   position: absolute; inset: 0 0 68px 0; z-index: 3;
   display: grid; align-items: end; justify-items: center;
@@ -96,7 +96,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   pointer-events: none;
 }
 .folio .card-wrap {
-  --cw: min(580px, calc(100cqw - 96px), calc((100cqh - 196px) * 1.66));
+  --cw: min(690px, 100cqw - 56px, (100cqh - 184px) * 1.62);
   position: relative;
   width: var(--cw);
   container: card / inline-size;
@@ -128,12 +128,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
 }
 .folio .postcard {
   position: relative;
-  aspect-ratio: 1.66;
+  aspect-ratio: 1.62;
   display: grid;
   grid-template-columns: 1.08fr 1px 1fr;
   column-gap: 4.8cqi;
   padding: 4.8cqi 5cqi 4.2cqi;
-  font-size: clamp(10.5px, 1.98cqi, 15.2px);
+  font-size: clamp(11px, 2.2cqi, 16px);
   line-height: 1.46;
   border-radius: 3px 6px 4px 2px / 4px 3px 7px 3px;
   box-shadow:
@@ -372,14 +372,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
 
 /* ---------- phones (container width) ---------- */
 @container folio (max-width: 680px) {
-  .folio .folio-stage { inset: 0 0 66px 0; padding: 132px 14px 10px; align-items: end; justify-items: center; }
-  .folio .card-wrap { --cw: min(100cqw - 28px, 420px); rotate: -0.4deg; }
-  .folio .postcard { aspect-ratio: auto; display: block; padding: 16px 17px 11px; font-size: 13.5px; min-height: min(300px, 100cqh - 210px); }
+  .folio .folio-stage { inset: 0 0 66px 0; padding: 0 12px 8px; }
+  .folio .card-wrap { --cw: min(100cqw - 24px, 445px); rotate: -0.4deg; }
+  .folio .postcard {
+    aspect-ratio: auto; grid-template-columns: minmax(0, 1fr);
+    padding: 16px 17px 11px; font-size: 14.5px;
+    min-height: min(345px, 100cqh - 208px);
+  }
   .folio .postcard .divider { display: none; }
-  .folio .postcard .face { min-height: min(272px, 100cqh - 238px); }
-  .folio .postcard .face-back { display: none; }
-  .folio .postcard.show-back .face-front { display: none; }
-  .folio .postcard.show-back .face-back { display: flex; }
+  .folio .postcard .face { grid-area: 1 / 1; }
+  .folio .postcard .face-back, .folio .postcard.show-back .face-front { visibility: hidden; }
+  .folio .postcard.show-back .face-back { visibility: inherit; }
   .folio .card-turn { display: inline-flex; }
   .folio .face-front .card-turn { margin-top: auto; }
   .folio h1 { font-size: 2.2em; }
@@ -399,12 +402,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   .folio .pause-btn { width: 40px; }
 }
 @container folio (max-width: 460px) {
-  .folio .folio-stage { padding: 92px 12px 8px; }
   .folio .scene-trigger .tl .sep,
   .folio .scene-trigger .tl i { display: none; }
 }
-@container folio (max-height: 560px) and (min-width: 681px) {
-  .folio .folio-stage { padding-top: 14px; }
+@container folio (max-height: 560px) {
+  .folio .folio-stage { padding-bottom: 6px; }
+}
+@container folio (max-height: 560px) and (max-width: 680px) {
+  .folio .postcard { padding-block: 11px 5px; }
+  .folio .face-front { gap: 0.45em; }
+  .folio .message { line-height: 1.38; }
+  .folio .address { padding-top: 56px; }
 }
 
 /* the card steps aside while the mobile sheet is open: you are looking at the painting */
@@ -554,12 +562,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   'use strict';
   /* ==================== PAINTING CORE (no DOM) ==================== */
   const TAU = Math.PI * 2;
-  let W = 800, H = 600, U = 1, SPAN = 800, T = 0;
+  let W = 800, H = 600, U = 1, SPAN = 800;
   let BLOCK = false;   // true while the soft lay-in is probed: accents (blooms, glints, lights) are left out
 
-  function setView(w, h) {
+  function setView(w, h, thumbnail = false) {
     W = w; H = h;
-    U = clamp(Math.sqrt(w * h) / 1050, 0.55, 1.7);
+    U = clamp(Math.sqrt(w * h) / 1050, thumbnail ? 0.16 : 0.48, 1.7);
     SPAN = Math.max(w, h * 1.25);
   }
 
@@ -609,7 +617,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   const mulc = (a, b, k = 1) => [a[0] * b[0] / 255 * k, a[1] * b[1] / 255 * k, a[2] * b[2] / 255 * k];
   const lum = c => c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15;
   const desat = (c, k) => { const l = lum(c); return mix(c, [l, l, l], k); };
-  const rgb = c => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
+  const rgb = c => `rgb(${clamp(c[0] | 0, 0, 255)},${clamp(c[1] | 0, 0, 255)},${clamp(c[2] | 0, 0, 255)})`;
   const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
   const pick = (arr, r) => arr[Math.min(arr.length - 1, (r * arr.length) | 0)];
   function jit(c, a, R) {
@@ -694,7 +702,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
       p.skyMid = mix(p.skyMid, hex('#e2a47e'), 0.62);
       p.skyLow = hex('#f8c98c');
       p.glow = hex('#ffd699'); p.sunCol = hex('#fff1c9'); p.spread = 120;
-      p.cloud = hex('#ffe4bf'); p.cloudShade = hex('#c08f96'); p.cloudDeep = hex('#7a6488'); p.rim = hex('#fff4d2'); p.rimK = 0.75;
+      p.cloud = hex('#ffe4bf'); p.cloudShade = hex('#bb8e98'); p.cloudDeep = hex('#625e83'); p.rim = hex('#fff4d2'); p.rimK = 0.75;
       p.lightTint = hex('#ffb56a'); p.LI = 0.72; p.shadeTint = hex('#6658a3'); p.SI = 0.55;
       p.haze = hex('#ecc6a0'); p.hazeK = 0.6; p.csTh = 0.62; p.glowK = 0.85; p.clouds = 'golden';
       p.water = mix(p.water, hex('#e7b88c'), 0.32); p.lightsK = 0.22;
@@ -756,70 +764,62 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
       const k = Math.min(1, f) * p.LI, t = p.lightTint;
       return mix(c, [Math.min(255, c[0] * 1.5 * t[0] / 255 + 8), Math.min(255, c[1] * 1.5 * t[1] / 255 + 8), Math.min(255, c[2] * 1.5 * t[2] / 255 + 8)], k);
     }
-    return mix(c, mulc(c, p.shadeTint, 1.08), Math.min(1, -f) * p.SI);
+    const shadow = mix(mulc(c, p.shadeTint, 1.22), p.shadeTint, 0.12);
+    return mix(c, shadow, Math.min(1, -f) * p.SI);
   }
   const veil = (S, c, d) => mix(c, S.pal.haze, clamp(d * S.pal.hazeK));
   function cshadow(S, x, y) {
     const p = S.pal; if (!p.csK) return 0;
-    const n = fbm(x / SPAN * 4.2 - T * 0.006, y / SPAN * 11, S.seed + 71, 3);
+    const n = fbm(x / SPAN * 4.2, y / SPAN * 11, S.seed + 71, 2);
     return smooth(p.csTh, p.csTh + 0.12, n) * p.csK;
   }
   const snowy = (S, c, k = 1) => (S.pal.snow ? mix(c, S.pal.snowCol, S.pal.snow * k) : c);
 
-  // ---------- brushes (flat hog-bristle oil strokes: 2-4 crisp strands, butt caps, ~5x faster & genuinely painterly) ----------
+  // A loaded flat brush deposits one irregular body and at most one ridge of pigment.
   function bristle(g, x, y, len, w, ang, c, a, R, dry) {
-    const n = w > 12 * U ? 4 : w > 5.5 * U ? 3 : 2;
-    const ca = Math.cos(ang), sa = Math.sin(ang), nx = -sa, ny = ca;
-    const bow = (R() - 0.5) * len * 0.14;
-    const isDry = R() < dry;
-    const base = jit(c, 8, R);
-    g.lineCap = 'butt';
-    for (let i = 0; i < n; i++) {
-      if (isDry && i > 0 && R() < 0.34) continue;
-      const e = n > 1 ? i / (n - 1) - 0.5 : 0;
-      const off = e * w * 0.68 + (R() - 0.5) * w * 0.16;
-      const shrink = 1 - e * e * 0.55;
-      const half = len * 0.5 * shrink * (0.84 + R() * 0.2);
-      const k = (R() - 0.5) * 20;
-      const r0 = clamp((base[0] + k) | 0, 0, 255);
-      const g0 = clamp((base[1] + k) | 0, 0, 255);
-      const b0 = clamp((base[2] + k) | 0, 0, 255);
-      g.strokeStyle = `rgb(${r0},${g0},${b0})`;
-      g.lineWidth = Math.max(0.9, (w / n) * (isDry ? 0.75 + R() * 0.5 : 1.18 + R() * 0.45));
-      g.globalAlpha = a * (isDry ? 0.5 + R() * 0.34 : 0.72 + R() * 0.26);
-      const x0 = x - ca * half + nx * off, y0 = y - sa * half + ny * off;
-      const xm = x + nx * (off + bow), ym = y + ny * (off + bow);
-      const x1 = x + ca * half + nx * off, y1 = y + sa * half + ny * off;
-      g.beginPath();
-      g.moveTo(x0, y0);
-      g.quadraticCurveTo(xm, ym, x1, y1);
-      g.stroke();
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const ux = ca * len / 2, uy = sa * len / 2, vx = -sa * w / 2, vy = ca * w / 2;
+    const taper = 0.38 + R() * 0.56, bend = (R() - 0.5) * 0.75;
+    const thin = R() < dry, tint = (R() - 0.5) * 15;
+    g.fillStyle = rgb([c[0] + tint, c[1] + tint, c[2] + tint]);
+    g.globalAlpha = a * (thin ? 0.64 : 0.94);
+    g.beginPath();
+    g.moveTo(x - ux + vx * taper, y - uy + vy * taper);
+    g.lineTo(x + vx * (1 + bend) - ux * 0.24, y + vy * (1 + bend) - uy * 0.24);
+    g.lineTo(x + ux + vx * 0.65, y + uy + vy * 0.65);
+    g.lineTo(x + ux * 0.88 - vx * taper, y + uy * 0.88 - vy * taper);
+    g.lineTo(x - vx * (1 - bend) + ux * 0.25, y - vy * (1 - bend) + uy * 0.25);
+    g.lineTo(x - ux * 0.93 - vx * 0.65, y - uy * 0.93 - vy * 0.65);
+    g.closePath(); g.fill();
+    if (w > 2 * U && len > 5 * U && R() < (thin ? 0.76 : 0.42)) {
+      const k = thin ? -13 : 18, edge = (R() - 0.6) * 1.6;
+      g.strokeStyle = rgb([c[0] + k, c[1] + k * 0.86, c[2] + k * 0.67]);
+      g.lineWidth = Math.max(0.65, w * (thin ? 0.13 : 0.19));
+      g.lineCap = 'butt';
+      g.globalAlpha = a * 0.6;
+      g.beginPath(); g.moveTo(x - ux * 0.79 + vx * edge, y - uy * 0.79 + vy * edge);
+      g.lineTo(x + ux * 0.72 + vx * (edge + bend), y + uy * 0.72 + vy * (edge + bend)); g.stroke();
     }
     g.globalAlpha = 1;
   }
 
   function dab(g, x, y, r, c, a, R, sx = 1, sy = 1, den = 0.5) {
-    const col = jit(c, 8, R);
-    g.fillStyle = rgb(col);
-    g.globalAlpha = a * 0.58;
+    const rx = r * sx, ry = r * sy, tilt = (R() - 0.5) * ry;
+    g.fillStyle = rgb(jit(c, 8, R));
+    g.globalAlpha = a;
     g.beginPath();
-    const m = 6;
-    for (let i = 0; i < m; i++) {
-      const an = i / m * TAU + R() * 0.65, q = r * (0.56 + R() * 0.44);
-      const px = x + Math.cos(an) * q * sx, py = y + Math.sin(an) * q * sy;
-      i ? g.lineTo(px, py) : g.moveTo(px, py);
-    }
+    g.moveTo(x - rx * 0.82, y + tilt);
+    g.lineTo(x - rx * 0.45, y - ry * 0.68);
+    g.lineTo(x + rx * 0.26, y - ry * (0.65 + R() * 0.27));
+    g.lineTo(x + rx * 0.84, y - tilt);
+    g.lineTo(x + rx * 0.47, y + ry * 0.64);
+    g.lineTo(x - rx * 0.37, y + ry * 0.62);
     g.closePath(); g.fill();
-    g.globalAlpha = a * 0.82;
-    const n = Math.min(11, 4 + Math.round(den * 7));
-    g.beginPath();
-    for (let i = 0; i < n; i++) {
-      const an = R() * TAU, d = r * Math.pow(R(), 0.68), s = (0.65 + R() * 1.45) * U;
-      const px = x + Math.cos(an) * d * sx, py = y + Math.sin(an) * d * sy;
-      g.moveTo(px + s, py);
-      g.arc(px, py, s, 0, TAU);
+    if (den > 0.65 || R() < 0.55) {
+      g.fillStyle = rgb([c[0] + 16, c[1] + 12, c[2] + 9]);
+      g.globalAlpha = a * 0.68;
+      g.fillRect(x - rx * 0.34, y - ry * 0.56, rx * 0.66, Math.max(0.65, ry * 0.32));
     }
-    g.fill();
     g.globalAlpha = 1;
   }
 
@@ -852,8 +852,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     storm: { len: [40, 92], w: [8, 16], a: 0.5, ang: -0.08, aj: 0.12, dry: 0.2 },
     cirrus: { len: [54, 124], w: [2, 5], a: 0.4, ang: -0.05, aj: 0.05, dry: 0.3 },
     orb: { dab: 1, r: [3, 6], a: 0.95, den: 0.9 },
-    cloud: { dab: 1, r: [5, 13], a: 0.88, den: 0.5 },
-    cshade: { len: [16, 36], w: [5, 11], a: 0.62, ang: -0.12, aj: 0.2, dry: 0.3 },
+    cloud: { len: [13, 33], w: [5, 13], a: 0.72, ang: -0.13, aj: 0.33, dry: 0.15 },
+    cshade: { len: [18, 44], w: [4, 9], a: 0.59, ang: -0.12, aj: 0.22, dry: 0.24 },
     far: { len: [14, 30], w: [4, 8], a: 0.72, ang: 0, aj: 0.22, dry: 0.12, land: 1 },
     hill: { len: [12, 28], w: [4, 8], a: 0.78, ang: 0, aj: 0.25, dry: 0.15, land: 1 },
     rock: { len: [8, 20], w: [4, 8], a: 0.8, ang: 0, aj: 0.3, dry: 0.25, land: 1 },
@@ -861,8 +861,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     grass: { len: [7, 18], w: [2, 4], a: 0.82, ang: -1.45, aj: 0.35, dry: 0.2, land: 1 },
     leaf: { dab: 1, r: [3, 7], a: 0.86, den: 0.45, land: 1, alt: { len: [6, 14], w: [2.5, 5], a: 0.8, aj: 1.6, dry: 0.15, land: 1 } },
     frond: { len: [18, 42], w: [1.6, 3.2], a: 0.75, ang: Math.PI / 2, aj: 0.1, dry: 0.1, land: 1 },
-    water: { len: [24, 64], w: [2, 4], a: 0.62, ang: 0, aj: 0.03, dry: 0.15 },
-    refl: { len: [7, 18], w: [3, 6], a: 0.66, ang: Math.PI / 2, aj: 0.05, dry: 0.1 },
+    water: { len: [20, 56], w: [1.8, 4.2], a: 0.62, ang: 0, aj: 0.06, dry: 0.2 },
+    refl: { len: [6, 18], w: [2, 5], a: 0.66, ang: 0, aj: 0.04, dry: 0.14 },
     glint: { len: [3, 11], w: [1, 2.2], a: 0.92, ang: 0, aj: 0.05, dry: 0 },
     foam: { len: [6, 18], w: [2, 4], a: 0.85, ang: 0, aj: 0.25, dry: 0.35 },
     wall: { len: [5, 11], w: [3, 6], a: 0.8, ang: 0, aj: 0.05, dry: 0.05 },
@@ -876,13 +876,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     if (st.alt && R() < 0.4) st = st.alt;
     const a = inf.a != null ? inf.a : st.a;
     if (st.land && S) {
-      // broken colour: now and then a warm stroke in the light, a cool one in the shade
-      const k = R();
-      // value shifts at the scale of a stroke, so neighbouring strokes read apart
-      inf.c = tone(S.pal, inf.c, (vnoise(x / (20 * U), y / (14 * U), 7) - 0.5) * 0.9);
-      if (k < 0.09) inf.c = mix(inf.c, S.pal.lightTint, 0.14);
-      else if (k < 0.18) inf.c = mix(inf.c, mulc(inf.c, S.pal.shadeTint, 1.3), 0.22);
-      else inf.c = jit(inf.c, 10, R);
+      const k = R(), p = S.pal;
+      if (k < 0.14) inf.c = mix(inf.c, p.lightTint, p.LI * 0.23);
+      else if (k < 0.29) inf.c = mix(inf.c, p.shadeTint, p.SI * 0.24);
     } else if (S && (inf.st === 'water' || inf.st === 'refl')) {
       inf.c = mix(inf.c, S.pal.skyLow, (vnoise(x / (30 * U), y / (6 * U), 9) - 0.5) * 0.25);
     }
@@ -919,10 +915,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     const band = cfg.band || [0.32, 0.78];
     for (let i = 0; i < count; i++) {
       const big = cfg.tower && i < 2;
-      const w = SPAN * (big ? 0.2 + R() * 0.14 : 0.08 + R() * 0.12) * (p.clouds === 'golden' ? 1.35 : 1);
-      const hk = p.clouds === 'golden' ? 0.22 : big ? 0.62 + R() * 0.3 : 0.32 + R() * 0.22;
-      const h = Math.max(22 * U, w * hk);
-      const base = S.hzY * (band[0] + R() * (band[1] - band[0]));
+      const w = W * (big ? 0.27 + R() * 0.16 : 0.13 + R() * 0.19) * (p.clouds === 'golden' ? 1.22 : 1);
+      const hk = big ? 0.55 + R() * 0.26 : p.clouds === 'golden' ? 0.26 : 0.35 + R() * 0.18;
+      const base = S.hzY * (big ? 0.69 + R() * 0.19 : band[0] + R() * (band[1] - band[0]));
+      const h = Math.min(base * 0.84, Math.max(12 * U, w * hk));
       const cx = (i + 0.2 + R() * 0.6) / count * W * 1.1 - W * 0.05;
       const puffs = [];
       const rows = Math.max(1, Math.round(h / (w * 0.16 + 14 * U)));
@@ -950,7 +946,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
       }
       let x0 = 1e9, x1 = -1e9, y0 = 1e9;
       for (const pf of puffs) { x0 = Math.min(x0, pf.x - pf.r); x1 = Math.max(x1, pf.x + pf.r); y0 = Math.min(y0, pf.y - pf.r); }
-      out.push({ x: cx, base, w, h, puffs, ns: (R() * 90) | 0, bx0: cx + x0 - 12 * U, bx1: cx + x1 + 12 * U, by0: base + y0 - 12 * U, by1: base + 6 * U });
+      const margin = Math.min(base * 0.26, 10 * U);
+      const vertical = Math.min(1, (base - margin) / -y0);
+      out.push({ x: cx, base, h, puffs, vertical, ns: (R() * 90) | 0,
+        bx0: cx + x0 - 9 * U, bx1: cx + x1 + 9 * U,
+        by0: Math.max(margin * 0.55, base + y0 * vertical - 5 * U), by1: base + 6 * U });
     }
     return out;
   }
@@ -959,38 +959,40 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     let best = -1, bv = 0, bc = null, bp = null;
     for (const c of S.clouds) {
       if (x < c.bx0 || x > c.bx1 || y < c.by0 || y > c.by1) continue;
+      const localX = x - c.x, localY = (y - c.base) / c.vertical;
       for (const pf of c.puffs) {
-        const dx = x - (c.x + pf.x), dy = (y - (c.base + pf.y)) * 1.12;
-        const q = 1 - Math.sqrt(dx * dx + dy * dy) / pf.r;
-        if (q > best) { best = q; bv = (y - (c.base + pf.y)) / pf.r; bc = c; bp = pf; }
+        const dx = localX - pf.x, dy = (localY - pf.y) * 1.12;
+        const q = (dx * dx + dy * dy) / (pf.r * pf.r);
+        if (q < 1.9 && 1 - q > best) { best = 1 - q; bv = dy / pf.r; bc = c; bp = pf; }
       }
     }
     if (!bc || best < -0.4) return null;
-    const lx = x - bc.x, ly = y - bc.base;
-    let d = best * 1.25 + (fbm(lx * 0.014 / U + bc.ns, ly * 0.02 / U, 41, 3) - 0.48) * 0.75;
+    const lx = x - bc.x, ly = (y - bc.base) / bc.vertical;
+    const body = fbm(lx * 0.018 / U + bc.ns, ly * 0.027 / U, 41, 2);
+    let d = 1 - Math.sqrt(1 - best) + (body - 0.48) * 0.48;
     if (ly > -10 * U) d -= (ly + 10 * U) / (9 * U);
     if (d < 0) return null;
     const p = S.pal;
-    let sh = clamp(bv * 0.5 + 0.22) * 0.5 + smooth(-bc.h * 0.7, 2 * U, ly) * 0.48;
-    sh = clamp(sh * (0.5 + 1.15 * fbm(lx * 0.012 / U + 3, ly * 0.025 / U + bc.ns, 43, 3)) - 0.06);
+    let sh = clamp(bv * 0.57 + 0.2) * 0.56 + smooth(-bc.h * 0.82, 0, ly) * 0.44;
+    sh = clamp(sh * (0.73 + body * 0.76) + (vnoise(lx * 0.036 / U, ly * 0.048 / U, bc.ns) - 0.5) * 0.31);
     let rim = 0;
     if (S.sun.vis) {
-      const px = bc.x + bp.x, py = bc.base + bp.y;
+      const px = bc.x + bp.x, py = bc.base + bp.y * bc.vertical;
       const vx = x - px, vy = y - py, vl = Math.hypot(vx, vy) || 1;
       const sx = S.sun.x - px, sy = S.sun.y - py, sl = Math.hypot(sx, sy) || 1;
       rim = clamp(((vx * sx + vy * sy) / (vl * sl) - 0.3) / 0.7) * clamp(1 - d * 1.8);
       sh *= 1 - rim * 0.6;
     }
     let c = mix(p.cloud, p.cloudShade, Math.min(1, sh * 1.05));
-    if (sh > 0.6) c = mix(c, p.cloudDeep, (sh - 0.6) * 0.9);
+    c = mix(c, p.cloudDeep, smooth(0.48, 1, sh) * 0.72);
     c = mix(c, p.rim, rim * p.rimK);
     if (d < 0.24) c = mix(skyCol(S, x, y), c, 0.3 + d * 2.6);
-    return { c, st: sh > 0.48 ? 'cshade' : 'cloud', a: d < 0.2 ? 0.55 : 0.88, ang: -0.12 };
+    return { c, st: sh > 0.49 ? 'cshade' : 'cloud', a: d < 0.16 ? 0.46 : 0.75, ang: -0.13 + (body - 0.5) * 0.85, ls: 0.65 + d * 0.38 };
   }
 
   function overcast(S, x, y) {
     const p = S.pal, t = clamp(y / S.hzY);
-    const n1 = fbm(x / SPAN * 4 + 3, y / SPAN * 14, S.seed + 21, 4), n2 = fbm(x / SPAN * 12, y / SPAN * 30, S.seed + 23, 3);
+    const n1 = fbm(x / SPAN * 3 + 3, y / SPAN * 13, S.seed + 21, 3), n2 = vnoise(x / SPAN * 13, y / SPAN * 36, S.seed + 23);
     let c = mix(p.skyTop, p.skyLow, t * t);
     c = mix(c, p.cloud, smooth(0.42, 0.72, n1) * 0.55);
     c = mix(c, p.cloudDeep, smooth(0.5, 0.78, n2) * (0.65 - t * 0.45));
@@ -1011,10 +1013,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     if (p.clouds === 'overcast') return overcast(S, x, y);
     if (S.clouds.length) { const cl = cloudAt(S, x, y); if (cl) return cl; }
     let c = skyCol(S, x, y);
-    const v = fbm(x / SPAN * 6, y / SPAN * 16, S.seed + 5, 3);
+    const v = vnoise(x / SPAN * 6, y / SPAN * 16, S.seed + 5);
     c = mix(c, mix(p.skyTop, p.skyLow, v), 0.1);
     if (p.clouds !== 'none' && y < S.hzY * 0.62) {
-      const ci = fbm(x / SPAN * 3 + 11, y / SPAN * 42, S.seed + 13, 3);
+      const ci = fbm(x / SPAN * 3 + 11, y / SPAN * 42, S.seed + 13, 2);
       if (ci > 0.63) return { c: mix(c, p.cloud, smooth(0.63, 0.8, ci) * (p.night ? 0.25 : 0.42)), st: 'cirrus', ang: -0.05 };
     }
     if (p.fog) return { c, st: 'mist' };
@@ -1030,7 +1032,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   function mistify(S, inf, x, y, k = 1) {
     const p = S.pal;
     if (!p.fog && !p.wet) return inf;
-    const band = smooth(0.38, 0.72, fbm(x / SPAN * 3 - T * 0.004, y / SPAN * 26, S.seed + 91, 3));
+    const band = smooth(0.37, 0.73, fbm(x / SPAN * 3, y / SPAN * 25, S.seed + 91, 2));
     const amt = (p.fog ? 0.75 : 0.32) * band * k;
     if (amt > 0.02) inf.c = mix(inf.c, p.haze, amt);
     if (p.fog && band > 0.62 && k > 0.4) { inf.st = 'mist'; inf.a = 0.34; }
@@ -1050,11 +1052,30 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   const poly = (S, pts, c, a = 0.96) => S.features.push({ poly: pts, c, a });
   const line = (S, pts, w, c, a = 0.85) => S.features.push({ pts, w, c, a });
   const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-  // a mountain face as a bump map lit from the sun's side: 2x3 octaves instead of 4x4 (~2.7x faster)
+  const accent = (S, pts, w, c, a = 0.85) => S.accents.push({ pts, w, c, a });
+  const spot = (S, x, y, len, w, ang, c, a) => S.accents.push({ x, y, len, w, ang, c, a });
+  const study = (S, x, y, sc) => S.accents.push({ x, y, sc });
+
+  function flank(S, right, inset, fallback) {
+    if (!S.card) return W * fallback;
+    const margin = right ? W - S.card.right : S.card.left;
+    return margin > 0.11 * W ? (right ? W - margin * inset : margin * inset) : W * fallback;
+  }
+
+  function ridge(x, peaks) {
+    let y = 0;
+    for (const [cx, width, rise, asym] of peaks) {
+      const dx = x / W - cx, t = 1 - Math.abs(dx) / (width * (dx > 0 ? asym : 1));
+      if (t > 0) y = Math.max(y, rise * t ** 0.87);
+    }
+    return y;
+  }
+
+  // Directional relief from two samples, not a full normal map.
   function facet(S, x, y, fx, fy, seed) {
     const e = 6 * U, lx = sunSide(S, x) * 0.85, ly = -0.5;
-    const n = ridged(x / SPAN * fx, y / SPAN * fy, seed, 3);
-    const nl = ridged((x + lx * e) / SPAN * fx, (y + ly * e) / SPAN * fy, seed, 3);
+    const n = ridged(x / SPAN * fx, y / SPAN * fy, seed, 2);
+    const nl = ridged((x + lx * e) / SPAN * fx, (y + ly * e) / SPAN * fy, seed, 2);
     const diff = clamp((n - nl) * 14, -1, 1);
     return [n, diff, diff * 0.45];
   }
@@ -1117,30 +1138,35 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     {
       id: 'sierra',
       sun: () => [0.76, 0.14],
-      clouds: () => ({ fair: [3, 5], band: [0.22, 0.66] }),
+      clouds: () => ({ fair: [3, 4], band: [0.33, 0.72] }),
       layout(S, R) {
         const L = S.L, s = S.seed % 997, sp = SPAN;
-        S.hzY = H * 0.37;
-        L.far = colArr(x => H * 0.35 - H * (0.02 + 0.19 * Math.pow(ridged(x / sp * 3.4 + s * 0.13, 1.7, s + 3, 5), 1.35)));
-        L.mid = colArr(x => Math.max(at(L.far, x) + 8 * U,
-          H * 0.42 - H * (0.015 + 0.095 * ridged(x / sp * 5.6 + 7 + s * 0.07, 4.1, s + 11, 4))));
-        L.foot = colArr(x => Math.max(at(L.mid, x) + 10 * U,
-          H * 0.49 - H * (0.018 + 0.038 * fbm(x / sp * 5 + 2, 8.3, s + 19, 3) + 0.01 * Math.sin(x / sp * 11 + s))));
+        const h = Math.min(H, S.openY * (W < H ? 2.03 : 2.25));
+        S.hzY = h * 0.56;
+        const peaks = [[0.05, 0.28, 0.17, 0.78], [0.31, 0.3, 0.29, 0.76],
+          [0.47, 0.23, 0.24, 0.84], [0.71, 0.39, 0.3, 0.56], [0.87, 0.23, 0.21, 1.2]];
+        for (const peak of peaks) { peak[0] += (R() - 0.5) * 0.045; peak[2] *= 0.88 + R() * 0.18; }
+        L.far = colArr(x => h * (0.43 - ridge(x, peaks) + (fbm(x / W * 27, 1.7, s + 3, 3) - 0.5) * 0.077));
+        L.mid = colArr(x => Math.max(at(L.far, x) + h * 0.03,
+          h * (0.46 - fbm(x / W * 5 + 7, 4.1, s + 11, 3) * 0.11) + Math.sin(x / W * 15 + 2) * h * 0.018));
+        L.foot = colArr(x => Math.max(at(L.mid, x) + h * 0.025,
+          h * (0.46 - (0.025 + 0.09 * fbm(x / W * 5 + 2, 8.3, s + 19, 3)))));
         L.fg = colArr(x => {
           const c = x / W - 0.5;
-          return H * (0.85 - 0.22 * Math.pow(Math.abs(c) * 2, 2.0)) - H * 0.035 * fbm(x / sp * 7, 2.2, s + 29, 3);
+          return h * (0.85 - 0.23 * Math.abs(c * 2) ** 1.8) - h * 0.043 * fbm(x / W * 7, 2.2, s + 29, 3);
         });
-        L.rv0 = H * 0.49;
-        L.rphase = s * 0.37;
-        // the town perched visibly on the upper-left foothills (clear of the lower-center postcard!)
-        const tx = W * (0.17 + R() * 0.06), tw = Math.min(W * 0.17, 175 * U);
-        const cw = 8 * U, ch = 6.5 * U, p = S.pal;
+        L.rv0 = h * 0.416;
+        L.riverX = t => W * (0.245 + 0.112 * Math.sin(t * 7.3 + 0.37) * (0.44 + t * 0.56) - 0.162 * t);
+        L.riverW = t => (1.7 + 9 * t + 39 * t * t) * U;
+        const tx = W * (0.19 + R() * 0.05), tw = Math.min(W * 0.27, 196 * U);
+        const cw = 9.5 * U, ch = Math.min(7.5 * U, S.openY * 0.033), p = S.pal;
         for (let ci = 0; ci * cw < tw; ci++) {
           const cx = tx - tw / 2 + (ci + 0.5) * cw;
           for (let ri = 0; ri < 4; ri++) {
             const h = hash2(ci, ri, s + 41);
             if (h < 0.3 + Math.abs((cx - tx) / (tw / 2)) * 0.6 + ri * 0.1) continue;
-            const top = at(L.foot, cx) + 2 * U + ri * ch, hw = cw * (0.36 + hash2(ci, ri, 2) * 0.12), bh = ch * 0.62;
+            const top = Math.min(at(L.foot, cx) + 2 * U, S.openY - 4 * ch) + ri * ch;
+            const hw = cw * (0.32 + hash2(ci, ri, 2) * 0.17), bh = ch * (0.58 + h * 0.24);
             const sunR = S.sun.x > cx;
             const wall = veil(S, pick(p.wall, hash2(ci, ri, 7)), 0.28);
             poly(S, rect(cx - hw, top, cx + hw, top + bh), tone(p, wall, -0.15));
@@ -1155,30 +1181,45 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
             }
           }
         }
-        L.town = { x: tx, w: tw };
-        for (let i = 0; i < 5; i++) {
-          const fx = W * (0.12 + R() * 0.76), fy = H * (0.63 + R() * 0.12), h = R();
-          if (p.lightsK && h < p.lightsK * 0.6) { poly(S, rect(fx - U, fy - U, fx + U, fy + U), p.lights[1], 1); addLight(S, fx, fy, h, 0.7); }
+        const towerX = tx + tw * 0.18, towerY = Math.min(at(L.foot, towerX), S.openY - ch * 2) + ch * 2;
+        poly(S, rect(towerX - cw * 0.29, towerY - ch * 2.7, towerX + cw * 0.24, towerY), veil(S, p.wall[1], 0.16));
+        poly(S, [[towerX - cw * 0.36, towerY - ch * 2.65], [towerX, towerY - ch * 3.57], [towerX + cw * 0.33, towerY - ch * 2.65]], p.roof[1]);
+        accent(S, [[towerX, towerY - ch * 2.49], [towerX, towerY - ch * 2.13]], 1.7, p.trunk);
+        for (let i = 0; i < 124; i++) {
+          const t = R(), x = L.riverX(t), y = lerp(L.rv0, H, t), w = L.riverW(t);
+          if (x < 0 || y < at(L.foot, x)) continue;
+          const tide = i % 5 ? p.water : p.waterDeep;
+          spot(S, x + (R() - 0.5) * w * 1.55, y, w * (0.19 + R() * 0.64), (0.7 + t * 0.52) * U,
+            0, mix(tide, p.glow, p.sunVis ? 0.57 : 0.18), 0.69);
         }
-        // cypresses and umbrella pines framing the meadow
         L.trees = [];
-        [0.035, 0.085, 0.915, 0.962, 0.13].forEach((fx, i) => {
-          const x = W * fx, base = at(L.fg, x) + H * (0.02 + R() * 0.04);
-          const h = H * (0.2 + R() * 0.1) * (i === 4 ? 0.7 : 1), w = h * (0.15 + R() * 0.04);
-          L.trees.push({ k: 'cyp', x, base, h, w, seed: s + i * 13, x0: x - w, x1: x + w, y0: base - h - 4 * U, y1: base + 2 * U });
+        [0.035, 0.077, 0.917, 0.965, 0.113].forEach((fx, i) => {
+          const x = W * fx, base = at(L.fg, x) + h * (0.012 + R() * 0.043);
+          const th = Math.min(base - h * 0.13, h * (0.2 + R() * 0.1) * (i === 4 ? 0.7 : 1)), w = th * (0.13 + R() * 0.04);
+          L.trees.push({ k: 'cyp', x, base, h: th, w, seed: s + i * 13, x0: x - w, x1: x + w, y0: base - th - 4 * U, y1: base + 2 * U });
         });
-        [0.19, 0.82].forEach((fx, i) => {
-          const x = W * fx, base = at(L.fg, x) + H * 0.035;
-          const h = H * (0.17 + R() * 0.05), rx = Math.min(H * 0.11, W * 0.13), ry = rx * 0.55;
-          const lean = (i ? 1 : -1) * rx * 0.25, cxc = x + lean, cy = base - h;
+        [0.13, 0.86].forEach((fx, i) => {
+          const x = flank(S, i === 1, 0.56, fx), base = at(L.fg, x) + h * 0.02;
+          const th = h * (0.16 + R() * 0.04), rx = Math.min(h * 0.092, W * 0.103), ry = rx * 0.55;
+          const lean = (i ? 1 : -1) * rx * 0.25, cxc = x + lean, cy = base - th;
           const blobs = [];
           for (let k = 0; k < 7; k++) blobs.push({ x: cxc + (k / 6 - 0.5) * rx * 1.45 + (R() - 0.5) * rx * 0.2, y: cy - Math.sin(k / 6 * Math.PI) * ry * 0.6 + (R() - 0.5) * ry * 0.3, r: rx * (0.34 + R() * 0.16) });
           blobs.push({ x: cxc, y: cy - ry * 0.45, r: rx * 0.45 });
-          L.trees.push({ k: 'pine', x, base, h, rx, ry, lean, cxc, cy, blobs, seed: s + 70 + i, x0: cxc - rx * 1.3, x1: cxc + rx * 1.3, y0: cy - ry * 1.6, y1: base + 2 * U });
-          line(S, [[x, base], [x + lean * 0.3, base - h * 0.5], [x + lean, cy + ry * 0.2]], rx * 0.05 / U, p.trunk, 0.85);
-          line(S, [[x + lean * 0.55, cy + ry * 0.55], [x + lean * 0.2 - rx * 0.35, cy + ry * 0.1]], rx * 0.025 / U, p.trunk, 0.7);
+          L.trees.push({ k: 'pine', x, base, h: th, rx, ry, lean, cxc, cy, blobs, seed: s + 70 + i, x0: cxc - rx * 1.3, x1: cxc + rx * 1.3, y0: cy - ry * 1.6, y1: base + 2 * U });
+          accent(S, [[x, base], [x + lean * 0.3, base - th * 0.5], [x + lean, cy + ry * 0.34]], rx * 0.047 / U, p.trunk, 0.85);
+          accent(S, [[x + lean * 0.55, cy + ry * 0.62], [x + lean * 0.2 - rx * 0.38, cy + ry * 0.28]], rx * 0.026 / U, p.trunk, 0.76);
         });
-        S.focus = { x: W * 0.74, y: H * 0.4 };
+        for (const t of L.trees) {
+          for (let i = 0; i < (t.k === 'cyp' ? 44 : 114); i++) {
+            const y = lerp(t.y0, t.k === 'pine' ? t.cy + t.ry * 0.65 : t.base, R());
+            study(S, lerp(t.x0, t.x1, R()), y, 0.59 + R() * 0.37);
+          }
+        }
+        for (let i = 0; i < 265; i++) {
+          const x = R() * W, y = at(L.far, x) + R() ** 1.8 * h * 0.16;
+          if (y < at(L.mid, x)) study(S, x, y, 0.63 + R() * 0.38);
+        }
+        S.focus = { x: W * 0.67, y: h * 0.28 };
       },
       probe(S, x, y) {
         const L = S.L, p = S.pal, s = S.seed % 997;
@@ -1196,11 +1237,14 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
           const d = y - yf;
           const [hgt, fl, ca] = facet(S, x, y + yf * 0.3, 7, 9, s + 51);
           let f = clamp(slopeAt(L.far, x) * 2.6 * sunSide(S, x), -1, 1) * smooth(24 * U, 0, d) * 0.7 + fl * 0.85 - 0.08;
-          let c = mix(p.far, p.skyMid, 0.1);
-          if ((p.snowcaps || p.snow) && yf < H * 0.4 && d < H * 0.045 * (0.4 + hgt)) c = mix(c, p.snowCol, 0.85);
-          c = tone(p, c, f);
-          if (d < 3 * U && f > 0) c = mix(c, p.rim, 0.32 * p.LI);
-          return mistify(S, { c: veil(S, c, 0.42 + d / H * 1.6), st: 'far', ang: ca * 0.5, ls: 0.62, ws: 0.7 }, x, y, 0.5);
+          const strata = vnoise(x / SPAN * 22 + y / SPAN * 31, y / SPAN * 13, s + 97);
+          const rock = mix(p.far, p.rock[1], smooth(0.44, 0.78, strata) * 0.43);
+          const scree = Math.max(0, S.hzY * 0.62 - yf) * (0.14 + hgt * (p.snowcaps ? 0.75 : 0.37));
+          const frost = smooth(scree + 4 * U, scree - 3 * U, d) * smooth(0.37, 0.66, strata + (p.snowcaps ? 0.24 : 0));
+          let c = tone(p, mix(rock, p.snowCol, frost * 0.91), f + (strata - 0.47) * 0.67);
+          if (d < 3 * U && f > 0) c = mix(c, p.rim, 0.37 * p.LI);
+          return mistify(S, { c: veil(S, c, 0.21 + d / S.hzY * 0.78), st: 'far',
+            ang: clamp(slopeAt(L.far, x) * 0.48 + ca, -0.89, 0.89), ls: 0.78, ws: 0.73 }, x, y, 0.5);
         }
         // mid range: rocky crests, scrub, shadowed valleys
         if (y < yt) {
@@ -1216,23 +1260,23 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
           if (d < 2.4 * U && f > 0) c = mix(c, p.rim, 0.3 * p.LI);
           return mistify(S, { c: veil(S, c, 0.26 - dv * 0.1), st: veg > 0.6 && !BLOCK ? 'leaf' : 'hill', ang: ca * 0.6, ls: 0.6 + dv * 0.2, ws: 0.7 }, x, y, 0.7);
         }
-        // valley: terraced fields, hedgerows and the river
+        // The river continues through the foreground to the left flank.
+        if (y > L.rv0) {
+          const rd = clamp((y - L.rv0) / (H - L.rv0)), hw = L.riverW(rd);
+          const edge = (vnoise(x / (25 * U), y / (17 * U), s + 67) - 0.5) * 5 * U * rd;
+          const dx = Math.abs(x - L.riverX(rd) + edge);
+          if (dx < hw) {
+            const sky = skyCol(S, x, S.hzY * (0.35 + 0.6 * (1 - rd)));
+            let c = mix(p.waterDeep, sky, 0.69 - (dx / hw) * 0.27);
+            const wave = vnoise(x / (23 * U), y / (2.6 * U), s + 76);
+            if (!BLOCK && wave > 0.81 && S.sun.vis) return { c: mix(p.sunCol, p.water, 0.35), st: 'glint', ls: 0.36 + rd * 0.7 };
+            c = mix(c, sky, smooth(0.53, 0.84, wave) * 0.42);
+            return { c, st: 'water', ls: 0.24 + rd * 0.5, ws: 0.35 + rd * 0.75 };
+          }
+          if (dx < hw + (2 + rd * 6) * U) return { c: tone(p, mix(p.hedge, p.soil, 0.24), -0.26), st: 'grass', ls: 0.33 + rd * 0.5 };
+        }
         if (y < yg) {
           const dv = clamp((y - yt) / (H * 0.34));
-          if (y > L.rv0) {
-            const rd = clamp((y - L.rv0) / (H - L.rv0));
-            const rx = W * (0.52 + 0.17 * Math.sin(rd * 5.6 + L.rphase) * (0.35 + rd));
-            const hw = (2 + 8 * rd + 36 * rd * rd) * U;
-            const dx = Math.abs(x - rx);
-            if (dx < hw) {
-              let c = mix(p.water, skyCol(S, x, S.hzY * (0.35 + 0.6 * (1 - rd))), 0.75);
-              c = mix(c, p.waterDeep, (dx / hw) * 0.25);
-              if (!BLOCK && S.sun.vis && Math.abs(x - S.sun.x) < W * 0.22 && fbm(x * 0.25 / U, y * 0.6 / U, s + 3, 2) > 0.6)
-                return { c: mix(p.sunCol, p.glow, 0.3), st: 'glint', ls: 0.4 + rd };
-              return { c: snowy(S, c, 0.15), st: 'water', ls: 0.25 + rd * 0.8, ws: 0.4 + rd * 0.6 };
-            }
-            if (dx < hw + (2 + rd * 5) * U) return { c: veil(S, tone(p, mix(p.hedge, p.soil, 0.3), -0.3), (1 - dv) * 0.3), st: 'field', ls: 0.3 + rd * 0.6 };
-          }
           const bandH = (7 + 40 * dv * dv) * U;
           const warp = fbm(x / SPAN * 9, y / SPAN * 9, s + 31, 2) * bandH * 1.3;
           const bc = (y - yt + warp) / bandH, bi = Math.floor(bc), bf = bc - bi;
@@ -1269,25 +1313,26 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
       clouds: () => ({ fair: [3, 5], band: [0.24, 0.72] }),
       layout(S, R) {
         const L = S.L, s = S.seed % 997, sp = SPAN, p = S.pal;
-        S.hzY = H * 0.46;
+        const narrow = S.card && S.card.left < W * 0.11;
+        S.hzY = Math.min(H * 0.48, S.openY * (narrow ? 0.78 : 0.96));
         const hz = S.hzY;
         L.capeEnd = W * 0.44;
         L.cape = colArr(x => {
           if (x > L.capeEnd) return H * 2;
           const k = smooth(L.capeEnd, W * 0.02, x);
-          return hz - H * (0.004 + 0.068 * k * (0.7 + 0.6 * fbm(x / sp * 8, 3.3, s + 3, 3)));
+          return hz - hz * (0.012 + 0.19 * k * (0.54 + 0.86 * fbm(x / W * 8, 3.3, s + 3, 3)));
         });
-        const xh0 = W * (W < H ? 0.48 : 0.60);
+        const xh0 = W * (narrow ? 0.51 : 0.54);
         L.xh0 = xh0;
         L.top = colArr(x => {
           if (x < xh0) return H * 2;
           const k = smooth(xh0, xh0 + W * 0.18, x);
-          return hz - H * (0.012 + 0.14 * k) + H * 0.02 * (fbm(x / sp * 10, 5.1, s + 7, 3) - 0.5);
+          return hz * (0.998 - 0.34 * k) + hz * 0.105 * (fbm(x / W * 7, 5.1, s + 7, 3) - 0.5);
         });
         L.base = colArr(x => {
           if (x < xh0) return H * 2;
           const k = smooth(xh0 - W * 0.02, W, x);
-          return hz + H * (0.008 + 0.15 * k) + 3 * U * Math.sin(x * 0.03 / U);
+          return hz + H * (0.008 + 0.12 * k) + 3 * U * Math.sin(x * 0.029 / U);
         });
         L.beach = colArr(x => H * (0.86 + 0.28 * (x / W)) + 5 * U * Math.sin(x * 0.012 / U + s));
         L.rocks = [];
@@ -1296,8 +1341,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
           L.rocks.push({ x: rx, y: ry, rx: (6 + R() * 18) * U, ry: (4 + R() * 8) * U });
         }
         // lighthouse soaring cleanly in the upper-right sky with breathing room under top edge
-        const lx = W * 0.84, lb = at(L.top, lx) + 2 * U;
-        const lh = Math.min(Math.max(H * 0.14, 62 * U), Math.max(44, lb - H * 0.14)), lw = Math.max(12, 14 * U);
+        const lx = W * 0.82, lb = at(L.top, lx) + 2 * U;
+        const lh = Math.min(H * 0.145, (lb - S.openY * 0.105) / 1.32), lw = Math.min(17 * U, lh * 0.32, W * 0.043);
         L.lh = { x: lx, base: lb, h: lh, w: lw };
         L.lamp = { x: lx, y: lb - lh * 1.075 };
         const sideL = S.sun.x < lx;
@@ -1331,7 +1376,22 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
         const won = p.lightsK > 0.5;
         poly(S, rect(cx0 + lw * 0.45, cb - chh * 0.68, cx0 + lw * 0.75, cb - chh * 0.3), won ? p.lights[0] : mix(ink, cwall, 0.3), 1);
         if (won) addLight(S, cx0 + lw * 0.6, cb - chh * 0.5, 0.1, 0.8);
-        S.focus = { x: lx - lw * 2, y: lb - lh * 0.4 };
+        const salt = mix(p.cloud, p.water, 0.28);
+        for (let j = 0; j < 145; j++) {
+          const t = R(), x = xh0 + (W - xh0) * t;
+          const y = at(L.base, x) + U * (1 + R() ** 1.9 * (7 + t * 28));
+          spot(S, x, y, (3 + R() * 28) * U * (0.42 + t * 0.77), (0.85 + R() * 1.8) * U, 0.09, j % 4 ? salt : p.waterDeep, 0.43 + R() * 0.38);
+        }
+        if (S.sun.vis) {
+          for (let j = 0; j < 167; j++) {
+            const y = hz + R() * (H - hz), d = (y - hz) / (H - hz), r = R() - 0.5;
+            const x = S.sun.x + (W * (0.04 + d * 0.19)) * r * Math.abs(r) * 3.6;
+            if (x > xh0 || y > at(L.beach, x)) continue;
+            const sunlit = mix(p.sunCol, j % 5 === 0 ? p.water : p.glow, Math.abs(r) + d * 0.24);
+            spot(S, x, y, (3 + R() * 19 * d) * U, (0.9 + R() * 1.3) * U, 0, sunlit, lerp(0.43, 0.9, 1 - Math.abs(r) * 2));
+          }
+        }
+        S.focus = { x: lx, y: lb - lh * 0.44 };
       },
       probe(S, x, y) {
         const L = S.L, p = S.pal, s = S.seed % 997, hz = S.hzY;
@@ -1350,15 +1410,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
               c = tone(p, c, 0.45 + (n - 0.5) * 0.8 - cshadow(S, x, y) * 0.8);
               return mistify(S, { c: snowy(S, veil(S, c, 0.16), 0.8), st: 'grass', ang: -1.35, ls: 0.6 }, x, y, 0.6);
             }
-            const q = (y + (x - L.xh0) * 0.07) / (4.2 * U) + fbm(x * 0.012 / U, y * 0.02 / U, s + 15, 2) * 2.4;
-            const bi = Math.floor(q);
-            let c = pick(p.rock, hash2(bi, 1, s + 17));
-            c = mix(c, p.rock[(bi + 1) % 4], (q - bi) * 0.35);
-            const er = fbm(x * 0.06 / U, y * 0.01 / U, s + 19, 3);
-            let f = (S.sun.x < x ? 0.55 : -0.4) - (er - 0.5) * 1.5 - cshadow(S, x, y) * 0.6 - (y - top) / (base - top) * 0.3;
+            const ledge = fbm(x * 0.016 / U, y * 0.024 / U, s + 15, 2);
+            const q = (y + (x - L.xh0) * 0.12) / (7.5 * U) + ledge * 1.7, bi = Math.floor(q);
+            const crevice = vnoise((x + y * 0.42) / (19 * U), y / (104 * U), s + 19);
+            let c = mix(p.rock[bi % 4], p.rock[2], smooth(0.26, 0.78, crevice) * 0.54);
+            c = mix(c, p.rock[3], smooth(0.45, 1, q - bi) * 0.38);
+            let f = 0.19 + (crevice - 0.5) * 2.2 - cshadow(S, x, y) * 0.45 - (y - top) / (base - top) * 0.32;
             if (base - y < (6 + 5 * k) * U) { c = mix(c, p.waterDeep, 0.55); f -= 0.2; }
             c = tone(p, c, f);
-            return mistify(S, { c: veil(S, c, 0.18 * (1 - k) + 0.1), st: 'rock', ang: 0.07 + (er - 0.5) * 0.4, ls: 0.6 + k * 0.3, ws: 0.7 }, x, y, 0.6);
+            return mistify(S, { c: veil(S, c, 0.18 * (1 - k) + 0.1), st: 'rock', ang: -0.13 + (ledge - 0.5) * 0.66, ls: 0.72 + k * 0.36, ws: 0.84 }, x, y, 0.6);
           }
         }
         // distant cape
@@ -1394,9 +1454,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
         const [gu, gv] = gplane(S, x, y);
         let c = mix(p.water, p.waterDeep, Math.pow(dv, 0.6) * 0.85);
         c = mix(c, p.skyLow, Math.pow(1 - dv, 5) * 0.65);
-        const wave = fbm(gu * 9, gv * 2.2, s + 23, 3);
+        const wave = fbm(gu * 9, gv * 2.2, s + 23, 2);
+        const ripple = Math.sin(dv ** 0.51 * 76 + wave * 2.75 + x / W * 4);
         if (wave > 0.58) c = mix(c, mix(p.skyMid, p.cloud, 0.35), (wave - 0.58) * 2);
         else if (wave < 0.42) c = mix(c, p.waterDeep, (0.42 - wave) * 1.5);
+        c = mix(c, ripple > 0 ? p.skyMid : p.waterDeep, Math.abs(ripple) * (0.04 + dv * 0.12));
         if (S.sun.vis) {
           const cw = W * (0.025 + dv * 0.12), dxs = Math.abs(x - S.sun.x) / cw;
           if (dxs < 1) {
@@ -1420,47 +1482,73 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
       clouds: () => ({ fair: [1, 2], golden: [1, 2], band: [0.2, 0.4] }),
       layout(S, R) {
         const L = S.L, s = S.seed % 997, sp = SPAN, p = S.pal;
-        S.hzY = H * 0.31;
-        L.bank = colArr(x => H * 0.31 + Math.sin(x / sp * 9 + s) * 5 * U + (fbm(x / sp * 14, 1.1, s + 3, 2) - 0.5) * 10 * U);
-        L.back = colArr(x => at(L.bank, x) - H * (0.11 + 0.09 * fbm(x / sp * 6, 2.2, s + 5, 3)));
+        const eye = Math.min(H * 0.54, S.openY);
+        S.hzY = eye * 0.54;
+        L.bank = colArr(x => S.hzY + Math.sin(x / sp * 9 + s) * 5 * U + (fbm(x / sp * 14, 1.1, s + 3, 2) - 0.5) * 10 * U);
+        L.back = colArr(x => at(L.bank, x) - eye * (0.22 + 0.13 * fbm(x / sp * 6, 2.2, s + 5, 3)));
         const narrow = W < H;
-        L.wl = narrow ? 0.19 : 0.24;
+        L.wl = narrow ? 0.17 : 0.23;
         // tree crowns along the far bank, each its own green, lit from the sun's side
         L.crowns = [];
         const n = narrow ? 5 : 8;
         for (let i = 0; i < n; i++) {
-          const x = W * (i + 0.2 + R() * 0.6) / n, r = H * (0.065 + R() * 0.06) * (narrow ? 0.9 : 1);
-          const cy = at(L.bank, x) - r * (0.85 + R() * 0.65);
+          const x = W * (i + 0.2 + R() * 0.6) / n, r = eye * (0.105 + R() * 0.135) * (narrow ? 0.9 : 1);
+          const cy = at(L.bank, x) - r * (0.75 + R() * 0.44);
           L.crowns.push({ x, cy, r, ry: r * (0.85 + R() * 0.3), tint: R(), seed: s + i * 17 });
         }
         L.crowns.sort((a, b) => a.cy - b.cy);
         // Arched wooden Monet bridge sits cleanly ABOVE the postcard in full view!
-        L.bx0 = W * (narrow ? 0.10 : 0.26); L.bx1 = W * (narrow ? 0.90 : 0.74);
-        L.byb = H * 0.39; L.bah = H * 0.065; L.bdt = 7.5 * U; L.brh = 15 * U;
+        L.bx0 = W * (narrow ? 0.13 : 0.24); L.bx1 = W * (narrow ? 0.87 : 0.76);
+        L.byb = eye * 0.742; L.bah = eye * 0.123;
+        L.bdt = Math.min(10 * U, eye * 0.035); L.brh = Math.min(23 * U, eye * 0.081);
         const deckY = t => L.byb - L.bah * Math.sin(Math.PI * t);
-        const wood = p.wood, ink = mix(wood, [20, 18, 16], 0.45), dim = mix(ink, p.water, 0.35);
+        const wood = mix(p.wood, p.foliage[3], 0.66), ink = mix(wood, p.waterDeep, 0.34), dim = mix(ink, p.water, 0.33);
+        const railLight = tone(p, mix(wood, p.wall[1], 0.46), 0.6);
         const top = [], bot = [], rail = [], railR = [], deckR = [];
         for (let i = 0; i <= 30; i++) {
           const t = i / 30, x = lerp(L.bx0, L.bx1, t), dy = deckY(t);
           top.push([x, dy - L.bdt]); bot.unshift([x, dy]);
           rail.push([x, dy - L.bdt - L.brh]);
-          railR.push([x, 2 * L.byb - (dy - L.bdt - L.brh)]);
-          deckR.push([x, 2 * L.byb - dy + L.bdt * 0.5]);
+          const wob = Math.sin(i * 1.56) * 1.4 * U;
+          railR.push([x + wob, 2 * L.byb - (dy - L.bdt - L.brh) + wob * 0.6]);
+          deckR.push([x, 2 * L.byb - dy + L.bdt * 0.5 + wob * 0.5]);
         }
         line(S, deckR, L.bdt / U * 0.8, dim, 0.5);
         poly(S, top.concat(bot), tone(p, wood, -0.3));
-        line(S, top, 1.5, tone(p, wood, 0.65), 0.9);
-        line(S, rail, 1.7, ink, 0.9);
-        line(S, railR, 1.2, dim, 0.35);
-        const posts = Math.round((L.bx1 - L.bx0) / (16 * U));
+        line(S, top, 1.55, railLight, 0.94);
+        line(S, rail, 2.3, tone(p, ink, -0.5), 0.92);
+        line(S, rail.map(([x, y]) => [x, y - 1.1 * U]), 0.93, railLight, 0.94);
+        for (let j = 1; j < railR.length; j += 3) line(S, railR.slice(j - 1, j + 1), 1.2, dim, 0.54);
+        const posts = Math.max(6, Math.round((L.bx1 - L.bx0) / (21 * U)));
         for (let i = 0; i <= posts; i++) {
           const t = i / posts, x = lerp(L.bx0, L.bx1, t), dy = deckY(t);
-          line(S, [[x, dy - L.bdt], [x, dy - L.bdt - L.brh - 1.5 * U]], 1.1, ink, 0.85);
-          line(S, [[x, 2 * L.byb - (dy - L.bdt)], [x + 1.5 * U, 2 * L.byb - (dy - L.bdt - L.brh)]], 0.9, dim, 0.3);
+          line(S, [[x, dy - L.bdt], [x, dy - L.bdt - L.brh - 1.5 * U]], 1.6, tone(p, ink, -0.25), 0.94);
+          accent(S, [[x - U, dy - L.bdt * 0.6], [x - U, dy - L.bdt - L.brh]], 0.7, railLight, 0.74);
+          line(S, [[x, 2 * L.byb - (dy - L.bdt)], [x + 1.5 * U, 2 * L.byb - (dy - L.bdt - L.brh)]], 0.9, dim, 0.38);
         }
         for (const t of [0.03, 0.97]) {
           const x = lerp(L.bx0, L.bx1, t);
           line(S, [[x, deckY(t)], [x, L.byb + 4 * U]], 2.4, ink, 0.85);
+        }
+        if (!p.snow) {
+          const bed = [flank(S, false, 0.55, 0.15), flank(S, true, 0.62, 0.84)];
+          const petal = p.night ? [192, 180, 195] : [251, 194, 204];
+          for (let i = 0; i < 130; i++) {
+            const side = i % 2, x = clamp(bed[side] + (R() - 0.5) * W * 0.19, 3 * U, W - 3 * U);
+            const low = S.card && x > S.card.left && x < S.card.right ? S.openY : H * 0.95;
+            const y = lerp(L.byb * 1.13, low, R() ** 0.74);
+            const size = (3 + y / H * 14) * (0.44 + R() * 0.67) * U;
+            const green = tone(p, mix(p.foliage[1], p.foliage[4], R()), R() * 0.55);
+            spot(S, x, y + size * 0.15, size * 1.55, size * 0.36, 0, mix(p.waterDeep, p.foliage[0], 0.35), 0.72);
+            spot(S, x + size * 0.11, y, size * 1.47, size * 0.31, -0.05, green, 0.94);
+            if (!p.bare && R() > 0.81) {
+              const f = Math.max(1.7 * U, size * 0.39);
+              spot(S, x + f * 0.4, y - f * 0.56, f * 1.7, f * 0.61, -0.32, petal, 0.95);
+              spot(S, x, y - f * 0.7, f * 1.2, f * 0.42, -1.18, mix(petal, p.cloud, 0.46), 0.95);
+              spot(S, x - f * 0.43, y - f * 0.43, f * 1.25, f * 0.38, 0.37, petal, 0.9);
+              spot(S, x, y - f * 0.35, f * 0.61, f * 0.29, 0, mix(petal, p.sunCol, 0.7), 1);
+            }
+          }
         }
         S.focus = { x: W * 0.5, y: L.byb - L.bah };
         S.fireflies = true;
@@ -1475,9 +1563,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
             const d = Math.abs(x - (u < wl ? 0 : W));
             if (d < (12 + 12 * (y / H)) * U) return { c: tone(p, p.trunk, -0.3 + (fbm(x * 0.1 / U, y * 0.02 / U, s, 2) - 0.5)), st: 'rock', ang: Math.PI / 2 };
           }
-          const sx = x + Math.sin(y / (44 * U) + s) * 5 * U;
-          const k = Math.floor(sx / (3.6 * U));
-          const len = H * (0.2 + 0.56 * e * e + 0.14 * hash2(k, 7, s));
+          const flow = y / (57 * U) + s, sx = x + Math.sin(flow) * 8 * U + (u < 0.5 ? -1 : 1) * y * 0.043;
+          const k = Math.floor(sx / (3.3 * U)), cluster = vnoise(k * 0.17, 2.2, s + 44);
+          const len = H * (0.13 + 0.53 * e * e + 0.23 * cluster + 0.09 * hash2(k, 7, s));
           if (y < len) {
             const gap = hash2(k, Math.floor(y / (24 * U)), s + 3);
             const keep = BLOCK ? e > 0.3 || y < len * 0.6 : gap > 0.16 + (1 - e) * 0.42 + (p.bare ? 0.3 : 0);
@@ -1486,7 +1574,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
               const n = BLOCK ? 0.5 : hash2(k, 1, s + 5), v = y / len;
               let c = p.bare ? mix(p.trunk, p.foliage[3], 0.45) : mix(p.foliage[1], p.foliage[4], clamp(0.2 + n * 0.6 - v * 0.2));
               c = tone(p, c, (n - 0.4) * 1.2 + ((u < 0.5) === (S.sun.x < W / 2) ? 0.4 : -0.1) - v * 0.3);
-              return { c: snowy(S, c, 0.3), st: 'frond', ang: Math.PI / 2 + Math.cos(y / (44 * U) + s) * 0.12, ls: 0.8 + e * 0.4 };
+              return { c: snowy(S, c, 0.3), st: 'frond', ang: Math.PI / 2 - Math.cos(flow) * 0.14, ls: 0.72 + e * 0.54 };
             }
           }
         }
@@ -1494,7 +1582,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
         const bt = (x - L.bx0) / (L.bx1 - L.bx0);
         if (bt >= 0 && bt <= 1) {
           const deck = L.byb - L.bah * Math.sin(Math.PI * bt);
-          if (y > deck - L.bdt && y < deck + 3 * U) return { c: tone(p, p.wood, y < deck - L.bdt * 0.6 ? 0.5 : -0.4), st: 'wall', ls: 0.5, ws: 0.5, ang: 0 };
+          if (y > deck - L.bdt && y < deck + 2 * U) return { c: tone(p, mix(p.wood, p.foliage[3], 0.58), y < deck - L.bdt * 0.6 ? 0.5 : -0.4), st: 'wall', ls: 0.5, ws: 0.5, ang: 0 };
         }
         if (y < bank) {
           // irises and grasses along the bank
@@ -1506,9 +1594,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
           for (let i = L.crowns.length - 1; i >= 0; i--) {
             const c0 = L.crowns[i];
             const dx = (x - c0.x) / c0.r, dy = (y - c0.cy) / c0.ry;
-            const nn = fbm(x * 0.045 / U, y * 0.05 / U, c0.seed, 3);
-            const d = 1 - Math.sqrt(dx * dx + dy * dy) + (nn - 0.5) * 0.5;
-            if (d > 0 || (y > c0.cy && Math.abs(dx) < 0.6 && y < bank)) {
+            if (Math.abs(dx) > 1.18 || dy < -1.18) continue;
+            const nn = fbm(x * 0.045 / U, y * 0.05 / U, c0.seed, 2);
+            const d = dx * dx + dy * dy;
+            if (d < 1 + (nn - 0.5) * 0.9 || (y > c0.cy && Math.abs(dx) < 0.6 && y < bank)) {
               const side = dx * sunSide(S, c0.x);
               const f = clamp(-dy * 0.6 + side * 0.45 + (nn - 0.5) * 1.4, -1, 1);
               const base = c0.tint < 0.25 ? mix(p.foliage[0], p.foliage[1], 0.5) : c0.tint < 0.6 ? p.foliage[2] : mix(p.foliage[2], p.foliage[3], 0.6);
@@ -1563,40 +1652,55 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
       clouds: () => ({ fair: [3, 5], golden: [3, 4], band: [0.34, 0.86], tower: true }),
       layout(S, R) {
         const L = S.L, s = S.seed % 997, sp = SPAN, p = S.pal;
-        S.hzY = H * 0.53;
+        const room = S.card ? S.card.left / W : 0.27;
+        const wideFlanks = room > 0.22;
+        S.hzY = wideFlanks ? H * 0.55 : Math.min(H * 0.53, S.openY * 0.82);
         L.hz = colArr(x => S.hzY + Math.sin(x / sp * 5 + s) * 2 * U);
         L.monte = colArr(x => {
           const n = fbm(x / sp * 16, 3.3, s + 5, 3);
           return at(L.hz, x) - (n > 0.5 ? (n - 0.5) * 44 * U : 0);
         });
         // Sculptural ombú tree proudly framing the right flank above & beside the postcard!
-        const ox = W * (W < H ? 0.76 : 0.83), rx = clamp(SPAN * 0.095, 48 * U, 155 * U);
-        const base = S.hzY + H * 0.055, ry = rx * 0.58, trunkH = rx * 0.46;
-        const cy = base - trunkH - ry * 0.7;
+        const ox = flank(S, true, 0.5, W < H ? 0.774 : 0.82);
+        const base = wideFlanks ? S.hzY + H * 0.062 : Math.min(S.openY * 0.98, S.hzY + H * 0.078);
+        const rx = Math.min(W * 0.21, H * 0.19, base * 0.51, W - ox - 3 * U);
+        const ry = rx * 0.59, cy = base - rx * 0.92;
         const blobs = [];
         for (let k = 0; k < 8; k++) {
           const a = k / 7 * Math.PI;
-          blobs.push({ x: ox + Math.cos(a) * rx * 0.62 + (R() - 0.5) * rx * 0.2, y: cy - Math.sin(a) * ry * 0.55 + (R() - 0.5) * ry * 0.2, r: rx * (0.36 + R() * 0.16) });
+          blobs.push({ x: ox + Math.cos(a) * rx * 0.62 + (R() - 0.5) * rx * 0.18,
+            y: cy - Math.sin(a) * ry * 0.52 + (R() - 0.4) * ry * 0.44, r: rx * (0.24 + R() * 0.24) });
         }
         blobs.push({ x: ox, y: cy - ry * 0.4, r: rx * 0.58 });
         L.ombu = { x: ox, base, rx, ry, cy, blobs };
-        const bk = p.trunk;
-        for (let k = 0; k < 5; k++) {
-          const a = -Math.PI / 2 + (k - 2) * 0.42;
-          line(S, [[ox + (k - 2) * rx * 0.05, cy + ry * 0.35], [ox + Math.cos(a) * rx * 0.55, cy + Math.sin(a) * ry * 0.5]], rx * (k === 2 ? 0.035 : 0.022) / U, bk, 0.75);
+        const bark = tone(p, mix(p.trunk, p.rock[3], 0.5), 0.34);
+        for (let k = 0; k < 6; k++) {
+          const a = (k - 2.6) * 0.13;
+          accent(S, [[ox + a * rx * 0.89, base + Math.abs(a) * ry * 0.11],
+            [ox + a * rx * 0.32 - rx * 0.035, base - ry * 0.23],
+            [ox + a * rx * 0.16 - rx * 0.057, cy + ry * (0.7 + Math.abs(a))]],
+            rx * (k % 2 ? 0.011 : 0.02) / U, k % 2 ? p.trunk : bark, 0.71);
         }
-        L.vp = W * 0.26;
+        L.vp = flank(S, false, 0.79, 0.25);
         const fh = H - S.hzY;
-        L.roadX = y => L.vp - (y - S.hzY) / fh * W * 0.12;
-        L.roadHW = y => 1.5 * U + (y - S.hzY) / fh * Math.min(W * 0.19, 250 * U);
+        L.roadX = y => {
+          const t = clamp((y - S.hzY) / fh, 0, 1.1);
+          return L.vp - W * (0.14 * t ** 1.25 + Math.sin(t * Math.PI * 2.1) * t * 0.076);
+        };
+        L.roadHW = y => {
+          const t = Math.max(0, (y - S.hzY) / fh);
+          return 1.3 * U + (wideFlanks ? t ** 1.28 : t) * Math.min(W * (wideFlanks ? 0.117 : 0.161), 132 * U);
+        };
         const post = mix(p.trunk, [40, 34, 30], 0.3);
         let prev = null;
         for (let k = 18; k >= 0; k--) {
           const yk = S.hzY + fh * (1.04 / (1 + k * 0.55));
-          const xk = L.roadX(yk) + L.roadHW(yk) * 1.55 + 3 * U;
-          const ph = (yk - S.hzY) * 0.4 + 1.5 * U, pw = Math.max(0.9, ph * 0.055 / U);
+          const xk = L.roadX(yk) - L.roadHW(yk) * 1.26 - 4 * U;
+          const ph = (yk - S.hzY) * 0.26 + 1.5 * U, pw = Math.max(0.9, ph * 0.071 / U);
           const pc = veil(S, post, (1 - (yk - S.hzY) / fh) * 0.6);
-          line(S, [[xk, yk], [xk + 0.6 * U, yk - ph]], pw, pc, 0.92);
+          const lean = pw * U * (R() - 0.61);
+          line(S, [[xk, yk], [xk + lean, yk - ph]], pw, pc, 0.92);
+          accent(S, [[xk + pw * U * 0.21, yk - 0.5 * U], [xk + lean + pw * U * 0.21, yk - ph]], pw * 0.28, tone(p, mix(pc, p.soil, 0.52), 0.65), 0.73);
           if (prev) {
             for (const fr of [0.92, 0.55]) {
               const ax = prev[0], ay = prev[1] - prev[2] * fr, bx = xk, by = yk - ph * fr;
@@ -1606,11 +1710,21 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
           prev = [xk, yk, ph];
         }
         // a far estancia on the horizon
-        const ex = W * 0.16, ey = S.hzY - 1 * U, ew = 9 * U;
-        const ewall = veil(S, p.wall[1], 0.55);
-        poly(S, rect(ex - ew, ey - 5 * U, ex + ew, ey), tone(p, ewall, 0.2));
-        poly(S, [[ex - ew - U, ey - 5 * U], [ex - ew * 0.2, ey - 9 * U], [ex + ew + U, ey - 5 * U]], veil(S, p.roof[1], 0.55));
-        if (p.lightsK > 0.5) { poly(S, rect(ex - 2 * U, ey - 3.6 * U, ex, ey - 1.4 * U), p.lights[0], 1); addLight(S, ex - U, ey - 2.5 * U, 0.05, 1.2); }
+        const ex = flank(S, false, 0.57, 0.162), ey = S.hzY - U, ew = 18 * U, eh = Math.min(9 * U, S.openY * 0.11);
+        const ewall = veil(S, p.wall[1], 0.4), er = veil(S, p.roof[1], 0.31);
+        poly(S, rect(ex - ew, ey - eh, ex + ew, ey), tone(p, ewall, 0.38));
+        poly(S, rect(ex + ew * 0.62, ey - eh, ex + ew, ey), tone(p, ewall, -0.5));
+        poly(S, [[ex - ew - U, ey - eh], [ex - ew * 0.39, ey - eh * 1.57], [ex + ew * 0.77, ey - eh * 1.57], [ex + ew + U, ey - eh]], er);
+        accent(S, [[ex - ew * 0.91, ey - eh * 0.98], [ex + ew * 0.67, ey - eh * 0.98]], 0.78, tone(p, ewall, 0.8));
+        for (const dx of [-0.56, 0.14, 0.48]) {
+          const lx = ex + ew * dx, ly = ey - eh * 0.58, on = p.lightsK > 0.5 && dx !== 0.14;
+          poly(S, rect(lx - U * 1.2, ly, lx + U * 1.2, ly + eh * 0.32), on ? p.lights[0] : mix(p.trunk, ewall, 0.31), 0.98);
+          if (on) addLight(S, lx, ly, 0.05, 0.84);
+        }
+        for (let i = 0; i < 262; i++) {
+          const x = ox + (R() - 0.5) * rx * 2.12, y = cy + (R() - 0.65) * ry * 2;
+          study(S, x, y, 0.61 + R() * 0.44);
+        }
         S.focus = { x: ox, y: cy };
       },
       probe(S, x, y) {
@@ -1627,18 +1741,18 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
               return { c: tone(p, mix(p.trunk, p.rock[3], bark * 0.4), side * 0.7 - 0.15), st: 'rock', ang: Math.PI / 2 + (bark - 0.5) * 0.4, ls: 0.6 };
             }
           }
-          let best = -1;
+          let best = Infinity, b0 = null;
           for (const b of o.blobs) {
             const dx = (x - b.x) / b.r, dy = (y - b.y) / (b.r * 0.72);
-            const d = 1 - Math.sqrt(dx * dx + dy * dy);
-            if (d > best) best = d;
+            const d = dx * dx + dy * dy;
+            if (d < best) { best = d; b0 = b; }
           }
-          const n = fbm(x * 0.045 / U, y * 0.055 / U, s + 41, 3);
-          best += (n - 0.5) * 0.42;
-          if (best > 0) {
-            const vv = (y - o.cy) / o.ry, side = (x - o.x) / o.rx * sunSide(S, o.x);
-            const f = -vv * 0.6 + side * 0.55 + (n - 0.5) * 1.4 - 0.05;
-            let c = mix(p.foliage[0], p.foliage[3], clamp(0.42 + f * 0.55));
+          const n = fbm(x * 0.053 / U, y * 0.065 / U, s + 41, 2);
+          if (best < 1 + (n - 0.5) * 0.65) {
+            const vv = (y - b0.y) / (b0.r * 0.72), side = (x - b0.x) / b0.r * sunSide(S, o.x);
+            const f = -vv * 0.52 + side * 0.56 + (n - 0.5) * 1.6;
+            const middle = mix(p.foliage[1], p.foliage[3], clamp(0.38 + f));
+            let c = mix(middle, f > 0.35 ? p.foliage[4] : p.foliage[0], Math.abs(f - 0.35) * 0.39);
             c = tone(p, c, f);
             if (f > 0.5 && !p.night) c = mix(c, p.rim, (f - 0.5) * 0.3 * p.LI);
             return mistify(S, { c: snowy(S, veil(S, c, 0.06), vv < 0 ? 0.4 : 0), st: 'leaf', ang: (n - 0.5) * 3, ls: 1.05 }, x, y, 0.4);
@@ -1664,15 +1778,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
         if (dxr < hw * 1.05) {
           const q = dxr / hw;
           let c = p.path;
-          if (q > 0.32 && q < 0.62) c = mix(p.path, p.soil, 0.5);
-          else if (q < 0.16) c = mix(p.grass[1], p.path, 0.45);
-          else if (q > 0.9) c = mix(p.grass[2], p.path, 0.5);
+          if (q > 0.23 && q < 0.63) c = mix(p.path, p.soil, 0.48);
+          else if (q < 0.2) c = mix(p.grass[1], p.path, 0.23);
+          else if (q > 0.88) c = mix(p.grass[2], p.path, 0.44);
           c = tone(p, c, 0.2 - cshadow(S, x, y) + (fbm(x * 0.1 / U, y * 0.2 / U, s + 9, 2) - 0.5) * 0.4);
           if (p.wet && q > 0.32 && q < 0.62) c = mix(c, skyCol(S, x, S.hzY * 0.7), 0.4);
           return mistify(S, { c: snowy(S, veil(S, c, Math.pow(1 - dv, 2) * 0.6), 0.85), st: 'field', ang: Math.atan2(y - S.hzY, x - L.vp), ls: 0.3 + dv * 0.9, ws: 0.35 + dv * 0.8 }, x, y, 1 - dv);
         }
         const [gu, gv] = gplane(S, x, y);
-        const wind = fbm(gu * 1.6 - T * 0.03, gv * 0.6, s + 51, 3);
+        const wind = fbm(gu * 1.6, gv * 0.6, s + 51, 3);
         const n = fbm(gu * 14, gv * 3.5, s + 53, 3);
         let c = mix(p.grass[0], p.grass[3], clamp(n * 0.95 + (wind - 0.5) * 0.9 + 0.02));
         c = mix(c, p.field[0], (1 - dv) * 0.25);
@@ -1693,18 +1807,20 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
       clouds: () => ({ fair: [2, 4], band: [0.24, 0.68] }),
       layout(S, R) {
         const L = S.L, s = S.seed % 997, p = S.pal;
-        S.hzY = H * 0.46;
-        const hz = S.hzY, qy = hz - 4 * U;
+        S.hzY = Math.min(H * 0.465, S.openY * 0.77);
+        const hz = S.hzY, qy = hz - Math.min(5 * U, hz * 0.04);
         L.qy = qy;
         const vk = p.fog ? 0.62 : 0.32;
         // waterfront: facades with pitched roofs, shaded flanks and windows
         L.bld = [];
+        const paint = [[204, 153, 119], [155, 173, 158], [230, 187, 132], [181, 172, 168]];
         let x = -8 * U, i = 0;
         while (x < W + 10) {
-          const bw = (18 + R() * 30) * U;
-          const prof = 0.6 + 0.4 * Math.sin(clamp(x / W) * Math.PI * 0.9 + 0.3);
-          const bh = (18 + R() * 56) * U * prof * Math.min(1.25, H / 700 + 0.3);
-          const b = { x0: x, x1: x + bw, h: bh, pitch: R() < 0.6, wall: veil(S, pick(p.wall, R()), vk), roof: veil(S, pick(p.roof, R()), vk), shade: R() < 0.4, seed: i };
+          const bw = (19 + R() * 31) * U;
+          const prof = 0.65 + 0.35 * Math.sin(clamp(x / W) * Math.PI * 0.9 + 0.3);
+          const bh = Math.min(hz * 0.27, (16 + R() * 49) * U * prof);
+          const wall = mix(pick(p.wall, R()), paint[i % paint.length], p.night ? 0.08 : 0.47);
+          const b = { x0: x, x1: x + bw, h: bh, pitch: R() < 0.75, wall: veil(S, wall, vk), roof: veil(S, pick(p.roof, R()), vk), shade: R() < 0.4, seed: i };
           L.bld.push(b);
           x += bw - 1; i++;
         }
@@ -1717,7 +1833,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
           const sunR = S.sun.x > (b.x0 + b.x1) / 2;
           poly(S, sunR ? rect(b.x0, top, b.x0 + bw * 0.12, qy) : rect(b.x1 - bw * 0.12, top, b.x1, qy), tone(p, wc, -0.5), 0.8);
           if (b.pitch) {
-            const rh = bw * 0.3, mx = (b.x0 + b.x1) / 2;
+            const rh = Math.min(bw * 0.3, hz * 0.09), mx = (b.x0 + b.x1) / 2;
             poly(S, [[b.x0 - 1.5 * U, top + 0.5 * U], [mx, top - rh], [b.x1 + 1.5 * U, top + 0.5 * U]], tone(p, b.roof, -0.2));
             poly(S, sunR ? [[mx, top - rh], [b.x1 + 1.5 * U, top + 0.5 * U], [mx, top + 0.5 * U]] : [[b.x0 - 1.5 * U, top + 0.5 * U], [mx, top - rh], [mx, top + 0.5 * U]], tone(p, b.roof, 0.45));
           } else poly(S, rect(b.x0 - U, top - 2.2 * U, b.x1 + U, top + 0.4 * U), tone(p, b.roof, -0.1));
@@ -1728,13 +1844,14 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
             const wx = b.x0 + (c + 0.5) * bw / cols, wy = qy - (r + 0.5) * b.h / rows;
             const on = p.lightsK && h > 0.35 && hash2(b.seed, c * 7 + r, s + 63) < 0.35 && h < 0.35 + p.lightsK * 0.6;
             poly(S, rect(wx - 1.6 * U, wy - 2.6 * U, wx + 1.6 * U, wy + 2.4 * U), on ? pick(p.lights, h) : winDark, on ? 1 : 0.85);
+            accent(S, [[wx - 1.7 * U, wy + 2.45 * U], [wx + 1.7 * U, wy + 2.45 * U]], 0.63, tone(p, wc, 0.58), 0.75);
             if (on) addLight(S, wx, wy, h, 0.6);
           }
         }
         poly(S, rect(-2, qy, W + 2, hz), veil(S, tone(p, mix(p.rock[3], p.far, 0.35), -0.35), vk * 0.8));
         line(S, [[-2, qy], [W + 2, qy]], 1.3, veil(S, tone(p, p.rock[2], 0.5), vk * 0.8), 0.8);
         // bell tower soaring cleanly above the left side of the postcard
-        const tw = { x: W * 0.22, w: Math.max(12, 15 * U), h: Math.min(H * 0.26, 150 * U) };
+        const tw = { x: W * 0.21, w: Math.min(20 * U, hz * 0.16), h: Math.min(hz * 0.57, 157 * U) };
         L.tower = tw;
         const tc = veil(S, p.wall[3], vk), tsun = S.sun.x > tw.x;
         poly(S, rect(tw.x - tw.w / 2, qy - tw.h, tw.x + tw.w / 2, qy), tone(p, tc, -0.3));
@@ -1746,8 +1863,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
         line(S, [[tw.x, qy - tw.h * 1.32], [tw.x, qy - tw.h * 1.42]], 0.9, ink, 0.8);
         line(S, [[tw.x - 3 * U, qy - tw.h * 1.39], [tw.x + 3 * U, qy - tw.h * 1.39]], 0.9, ink, 0.8);
         // harbour cranes
-        [[0.71, 0.24, -1], [0.8, 0.19, 1]].forEach(([fx, fh, dir]) => {
-          const cx = W * fx, ch = Math.min(H * fh, 190 * U), w2 = 3.2 * U;
+        [[0.72, 0.57, -1], [0.83, 0.43, 1]].forEach(([fx, fh, dir]) => {
+          const cx = W * fx, ch = Math.min(hz * fh, 178 * U), w2 = Math.min(3.2 * U, ch * 0.08);
           line(S, [[cx - w2, qy], [cx - w2, qy - ch]], 1.2, ink, 0.8);
           line(S, [[cx + w2, qy], [cx + w2, qy - ch]], 1.2, ink, 0.8);
           const zz = [];
@@ -1763,8 +1880,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
         });
         // moored sailing boats framing the left & right flanks around the postcard
         L.boats = [];
-        [[0.13, 0.07, 68, '#253a5c'], [0.52, 0.02, 48, '#f2ede2'], [0.87, 0.10, 86, '#8f3b2c']].forEach(([fx, fy, len, col], k) => {
-          const bx = W * fx, wy = hz + H * fy, Lh = len * U * (W < H ? 0.8 : 1);
+        [[0.136, 0.56, 77, '#314b70'], [0.54, 0.25, 56, '#efded0'], [0.873, 0.72, 93, '#ac4e37']].forEach(([fx, fy, len, col], k) => {
+          const bx = k === 1 ? W * fx : flank(S, k === 2, 0.55, fx);
+          const wy = hz + Math.min(H * 0.14, S.openY - hz) * fy;
+          const Lh = Math.min(len * U, W * 0.21, wy * 0.54);
           const b = { x: bx, wy, L: Lh, hh: Lh * 0.13, col: hex(col), cabin: k !== 1 };
           L.boats.push(b);
           const hullTop = t => { const e = 2 * t - 1; return wy - b.hh * (0.9 + 0.32 * e * e + (e > 0 ? 0.25 * e : 0)); };
@@ -1778,7 +1897,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
           poly(S, hp, tone(p, hc, -0.15));
           line(S, hp.slice(0, 17), 1.3, tone(p, mix(hc, p.cloud, 0.4), 0.5), 0.8);
           if (b.cabin) poly(S, rect(bx - Lh * 0.18, hullTop(0.45) - b.hh * 0.7, bx + Lh * 0.06, hullTop(0.45) + U), tone(p, veil(S, p.night ? hex('#3a4252') : hex('#ebe4d4'), 0.15), sunSide(S, bx) * 0.4));
-          const mx = bx + Lh * 0.06, mt = wy - Lh * 1.45;
+          const mx = bx + Lh * 0.06, mt = wy - Lh * 1.48;
           const mink = veil(S, mix(p.far, [20, 22, 30], 0.6), 0.1);
           line(S, [[mx, hullTop(0.56)], [mx, mt]], 1.2, mink, 0.9);
           line(S, [[mx, mt], [bx - Lh * 0.5, hullTop(0)]], 0.5, mink, 0.55);
@@ -1786,16 +1905,29 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
           line(S, [[mx, wy - Lh * 0.3], [bx + Lh * 0.42, wy - Lh * 0.26]], 1.1, mink, 0.8);
           const mr = [];
           for (let j = 0; j <= 12; j++) mr.push([mx + Math.sin(j * 1.7) * 1.8 * U, wy + b.hh * 0.4 + (wy - mt) * 0.85 * j / 12]);
-          line(S, mr, 0.9, mix(mink, p.waterDeep, 0.4), 0.35);
+          for (let j = 1; j < mr.length; j += 2) line(S, mr.slice(j - 1, j + 1), 0.91, mix(mink, p.waterDeep, 0.4), 0.54);
+          poly(S, [[mx + U, mt + U], [mx + Lh * 0.19, mt + Lh * 0.055], [mx + U, mt + Lh * 0.102]], tone(p, p.roof[k % 3], 0.44), 0.94);
+          for (let j = 0; j < 36; j++) {
+            const t = R(), x = bx + (R() - 0.5) * Lh * (0.8 + t * 0.58);
+            spot(S, x, wy + b.hh * (1.7 + 8 * t), Lh * (0.08 + R() * 0.16),
+              (0.75 + R() * 0.72) * U, 0, mix(hc, j % 3 ? p.water : p.cloud, 0.43 + t * 0.45), 0.4 + (1 - t) * 0.25);
+          }
         });
         // the pier in front: pilings, ropes, a lantern
-        L.piles = [[0.045, 0.69], [0.105, 0.735], [0.9, 0.715], [0.962, 0.675]].map(([fx, fy]) => ({ x: W * fx, top: H * fy, w: Math.max(9, 14 * U) }));
+        const nearCard = S.card && S.card.left < W * 0.11;
+        L.piles = [[0.04, 0.69], [0.104, 0.735], [0.9, 0.715], [0.962, 0.675]].map(([fx, fy], i) => ({
+          x: W * fx, top: nearCard && (i === 1 || i === 3) ? Math.min(H * fy, S.openY + 8 * U) : H * fy, w: Math.min(16 * U, W * 0.024)
+        }));
         const rope = mix(p.wood, [60, 50, 40], 0.4);
         for (const pl of L.piles) {
           const sunR = S.sun.x > pl.x, hw = pl.w / 2;
           poly(S, rect(pl.x - hw, pl.top, pl.x + hw, H + 4), tone(p, mix(p.wood, p.trunk, 0.6), -0.35), 0.92);
           poly(S, sunR ? rect(pl.x, pl.top, pl.x + hw, H + 4) : rect(pl.x - hw, pl.top, pl.x, H + 4), tone(p, mix(p.wood, p.trunk, 0.45), 0.45), 0.85);
-          poly(S, [[pl.x - hw, pl.top], [pl.x, pl.top - 2.5 * U], [pl.x + hw, pl.top]], tone(p, p.wood, 0.6), 0.9);
+          poly(S, [[pl.x - hw, pl.top], [pl.x, pl.top - 2.5 * U], [pl.x + hw, pl.top]], tone(p, snowy(S, p.wood), 0.6), 0.9);
+          for (let j = 0; j < 12; j++) {
+            const y = pl.top + R() * (H - pl.top), x = pl.x + (R() - 0.5) * hw * 1.65;
+            spot(S, x, y, (8 + R() * 22) * U, U * 0.8, Math.PI / 2, tone(p, mix(p.trunk, p.wood, j % 2 ? 0.23 : 0.79), j % 2 ? -0.33 : 0.46), 0.65);
+          }
         }
         for (const [a, b] of [[0, 1], [2, 3]]) {
           const A = L.piles[a], B = L.piles[b], pts = [];
@@ -1805,9 +1937,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
         const lp = L.piles[1];
         L.lantern = { x: lp.x, y: lp.top - 15 * U };
         line(S, [[lp.x, lp.top], [lp.x, lp.top - 10 * U]], 1.8, rope, 0.9);
-        poly(S, rect(lp.x - 3.2 * U, lp.top - 20 * U, lp.x + 3.2 * U, lp.top - 10 * U), p.lightsK > 0.3 ? p.lights[2] : mix(rope, p.skyLow, 0.3), 1);
+        poly(S, rect(lp.x - 3.2 * U, lp.top - 20 * U, lp.x + 3.2 * U, lp.top - 10 * U), p.lightsK > 0.18 ? p.lights[2] : mix(rope, p.skyLow, 0.3), 1);
         poly(S, [[lp.x - 4.2 * U, lp.top - 20 * U], [lp.x, lp.top - 24 * U], [lp.x + 4.2 * U, lp.top - 20 * U]], rope, 1);
-        if (p.lightsK > 0.3) addLight(S, L.lantern.x, L.lantern.y, 0.02, 2.2);
+        if (p.lightsK > 0.18) addLight(S, L.lantern.x, L.lantern.y, 0.02, 2.2);
+        for (const l of S.lights) {
+          if (l.y >= hz) continue;
+          const depth = (hz - l.y) * 1.67 + 2 * U;
+          for (let i = 0; i < 4; i++) {
+            const t = R(), x = l.x + (R() - 0.5) * U * (1 + t * 5), y = hz + t * depth;
+            spot(S, x, y, U * (1.3 + R() * 5), U * (0.8 + R() * 1.35), 0, pick(p.lights, l.h), 0.64 - t * 0.4);
+          }
+        }
         S.focus = { x: tw.x, y: qy - tw.h * 0.6 };
       },
       probe(S, x, y, depth) {
@@ -1829,7 +1969,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
           for (const b of L.bld) {
             if (x < b.x0 || x > b.x1) continue;
             const bw = b.x1 - b.x0, fx = (x - b.x0) / bw;
-            const roofH = b.pitch ? bw * 0.3 * (1 - Math.abs(fx - 0.5) * 2) : 2.2 * U;
+            const roofH = b.pitch ? Math.min(bw * 0.3, hz * 0.09) * (1 - Math.abs(fx - 0.5) * 2) : 2.2 * U;
             if (y > qy - b.h - roofH) {
               const isRoof = y < qy - b.h;
               const c = isRoof ? tone(p, b.roof, 0.1) : tone(p, b.wall, b.shade ? -0.35 : 0.3);
@@ -1843,13 +1983,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
         const dv = clamp((y - hz) / (H - hz));
         const [gu, gv] = gplane(S, x, y);
         const wob = Math.sin(gv * 3.2 + fbm(gu * 3, gv, s + 5, 2) * 6) * (1.5 + dv * 7) * U;
-        if (!BLOCK && p.lightsK && depth === 0) {
-          for (const l of S.lights) {
-            const ry = 2 * hz - l.y;
-            if (y < ry + (ry - hz) * 0.9 && Math.abs(x + wob * 0.5 - l.x) < (1 + dv * 3) * U * l.r && fbm(gu * 30, gv * 6, s + 7, 2) > 0.42)
-              return { c: pick(p.lights, l.h), st: 'refl', ls: 0.4, a: 0.8 };
-          }
-        }
         let rc = null;
         if (depth < 2) {
           for (const b of L.boats) {
@@ -1884,15 +2017,16 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   }
 
   // ---------- scenes ----------
-  function makeScene(placeIdx, season, weather, night, seed) {
+  function makeScene(placeIdx, season, weather, night, seed, card = null) {
     const P = PLACES[placeIdx];
-    const S = { P, pal: buildPalette(season, weather, night), seed, L: {}, features: [], lights: [], clouds: [], hzY: H * 0.5, focus: { x: W / 2, y: H / 2 } };
+    const openY = card ? clamp(card.top - Math.max(9 * U, 4), H * 0.13, H) : H * 0.82;
+    const S = { P, pal: buildPalette(season, weather, night), seed, card, openY, L: {}, features: [], accents: [], lights: [], clouds: [], hzY: H * 0.5, focus: { x: W / 2, y: H / 2 } };
     const R = mulberry32(seed * 7 + 13);
     const sp = P.sun(S);
-    S.sun = { x: W * sp[0], y: H * sp[1], r: (night ? 12 : 16) * U, vis: S.pal.sunVis, moon: night };
+    const sx = P.id === 'costa' ? flank(S, false, 0.68, sp[0]) : W * sp[0];
+    S.sun = { x: sx, y: H * sp[1], r: (night ? 12 : 16) * U, vis: S.pal.sunVis, moon: night };
     P.layout(S, R);
-    S.sun.y = Math.min(S.sun.y, S.hzY * 0.82);
-    S.features.sort((a, b) => (b.poly ? 1 : 0) - (a.poly ? 1 : 0));
+    S.sun.y = clamp(S.sun.y, S.sun.r * 1.35, S.hzY * 0.71);
     S.clouds = makeClouds(S, mulberry32(seed + 101));
     S.stars = [];
     if (night && S.pal.clouds === 'night') {
@@ -1909,61 +2043,32 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   function paintCelestial(g, S) {
     const sun = S.sun, p = S.pal;
     if (!sun.vis) return;
-    softGlow(g, sun.x, sun.y, (sun.moon ? 80 : 140) * U, p.glow, (sun.moon ? 0.24 : 0.32) * (p.fog ? 0.7 : 1));
-    softGlow(g, sun.x, sun.y, sun.r * 1.7, p.sunCol, p.fog ? 0.4 : 0.6);
+    const { x, y, r } = sun;
+    softGlow(g, x, y, (sun.moon ? 71 : 115) * U, p.glow, sun.moon ? 0.24 : 0.32);
+    g.fillStyle = rgb(p.fog ? mix(p.sunCol, p.haze, 0.56) : p.sunCol);
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    if (sun.moon) {
+      const R = mulberry32(17);
+      for (let i = 0; i < 9; i++) {
+        const a = R() * TAU, d = R() * r * 0.66;
+        dab(g, x + Math.cos(a) * d, y + Math.sin(a) * d, r * (0.16 + R() * 0.17), mix(p.sunCol, p.haze, 0.45), 0.31, R);
+      }
+    }
   }
 
-  function drawFeature(g, f, R) {
+  function drawFeature(g, f, R, opacity = 1) {
     if (f.poly) {
-      g.fillStyle = rgb(jit(f.c, 3, R));
-      g.globalAlpha = f.a;
+      g.fillStyle = rgb(f.c);
+      g.globalAlpha = f.a * opacity;
       g.beginPath();
-      for (let i = 0; i < f.poly.length; i++) {
-        const q = f.poly[i], ox = (R() - 0.5) * 0.7 * U, oy = (R() - 0.5) * 0.7 * U;
-        i ? g.lineTo(q[0] + ox, q[1] + oy) : g.moveTo(q[0] + ox, q[1] + oy);
-      }
+      g.moveTo(f.poly[0][0], f.poly[0][1]);
+      for (let i = 1; i < f.poly.length; i++) g.lineTo(f.poly[i][0], f.poly[i][1]);
       g.closePath(); g.fill(); g.globalAlpha = 1;
-    } else penLine(g, f.pts, f.w * U, f.c, f.a, R);
-  }
-
-  // the soft lay-in: a coarse probe of the whole picture, blurred, then smoothed up
-  function blockInCanvas(S, mk) {
-    const cell = Math.max(6, Math.round(W / 180));
-    const bw = Math.ceil(W / cell) + 2, bh = Math.ceil(H / cell) + 2;
-    const c = mk(bw, bh), g = c.getContext('2d');
-    return { c, g, raw: new Float32Array(bw * bh * 3), out: g.createImageData(bw, bh), bw, bh, cell, done: 0, shown: 0 };
-  }
-  function blockInColumns(S, B, upto) {
-    const { raw, out, bw, bh, cell } = B;
-    const from = B.done, to = Math.min(bw, upto);
-    BLOCK = true;
-    for (let x = from; x < to; x++) {
-      for (let y = 0; y < bh; y++) {
-        const c = probe(S, x * cell + cell / 2, y * cell + cell / 2).c, k = (y * bw + x) * 3;
-        raw[k] = c[0]; raw[k + 1] = c[1]; raw[k + 2] = c[2];
-      }
+    } else if (f.pts) {
+      penLine(g, f.pts, f.w * U, f.c, f.a * opacity, R);
+    } else {
+      bristle(g, f.x, f.y, f.len, f.w, f.ang, f.c, f.a * opacity, R, 0.12);
     }
-    BLOCK = false;
-    B.done = to;
-    // blur what is complete (a 5x5 tent), lagging two columns behind
-    const b0 = Math.max(0, B.shown - 2), b1 = to >= bw ? bw : Math.max(b0, to - 2);
-    const K = [1, 2, 1];
-    for (let x = b0; x < b1; x++) {
-      for (let y = 0; y < bh; y++) {
-        let r = 0, g2 = 0, bl = 0, wsum = 0;
-        for (let j = -1; j <= 1; j++) {
-          const yy = Math.min(bh - 1, Math.max(0, y + j));
-          for (let i = -1; i <= 1; i++) {
-            const xx = Math.min(B.done - 1, Math.max(0, x + i)), w = K[i + 1] * K[j + 1], k = (yy * bw + xx) * 3;
-            r += raw[k] * w; g2 += raw[k + 1] * w; bl += raw[k + 2] * w; wsum += w;
-          }
-        }
-        const o = (y * bw + x) * 4;
-        out.data[o] = r / wsum; out.data[o + 1] = g2 / wsum; out.data[o + 2] = bl / wsum; out.data[o + 3] = 255;
-      }
-    }
-    if (b1 > b0) B.g.putImageData(out, 0, 0, b0, 0, b1 - b0, bh);
-    B.shown = b1;
   }
 
   function strokeAt(g, S, x, y, sc, R) { paintInfo(g, probe(S, x, y), x, y, sc, R, S); }
@@ -2117,150 +2222,174 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   const pc = $('#paint'), pg = pc.getContext('2d');
   const sc = $('#sprites'), sg = sc.getContext('2d');
   const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-  let VW = 0, VH = 0, DPR = 1, S = null, B = null, PR = mulberry32(7), job = null, strokes = 0, nextStamp = 2600;
-  let off = null, og = null; // offscreen target for reduced motion
+  let VW = 0, VH = 0, DPR = 1, S = null, job = null, stampPending = false;
 
-  function sizeTo(w, h, preserve) {
-    // Cap paint/sprite canvas DPR to 1 on mobile and 1.25 on desktop: oil paint is soft,
-    // cutting GPU pixel fillrate 2.5x–4x while HTML postcard text stays razor-sharp at native DPR!
-    DPR = w < 768 ? 1 : Math.min(1.25, window.devicePixelRatio || 1);
-    let snap = null;
-    if (preserve && pc.width > 2) { snap = mk(pc.width, pc.height); snap.getContext('2d').drawImage(pc, 0, 0); }
-    for (const c of [pc, sc]) { c.width = Math.round(w * DPR); c.height = Math.round(h * DPR); c.style.width = w + 'px'; c.style.height = h + 'px'; }
-    if (snap) {
-      const k = Math.max(pc.width / snap.width, pc.height / snap.height);
-      pg.drawImage(snap, (pc.width - snap.width * k) / 2, (pc.height - snap.height * k) / 2, snap.width * k, snap.height * k);
+  function sizeTo(w, h) {
+    DPR = w < 768 || mq('(pointer: coarse)').matches ? 1 : Math.min(1.25, window.devicePixelRatio || 1);
+    for (const c of [pc, sc]) {
+      c.width = Math.floor(w * DPR); c.height = Math.floor(h * DPR);
+      c.style.width = w + 'px'; c.style.height = h + 'px';
+      c.getContext('2d').setTransform(c.width / w, 0, 0, c.height / h, 0, 0);
     }
-    pg.setTransform(DPR, 0, 0, DPR, 0, 0); sg.setTransform(DPR, 0, 0, DPR, 0, 0);
     VW = w; VH = h;
   }
 
-  // Blank primed linen ground: every painting begins as an actual empty canvas!
   function paintBlankCanvas(g, night) {
-    g.globalAlpha = 1;
-    g.fillStyle = night ? '#111726' : '#ede5d4';
+    g.fillStyle = night ? '#171d2a' : '#ebe1cc';
     g.fillRect(0, 0, W, H);
-    // Fine woven linen canvas texture (fast <0.5ms)
-    g.strokeStyle = night ? 'rgba(210, 222, 245, 0.018)' : 'rgba(122, 102, 74, 0.026)';
-    g.lineWidth = 1;
+    g.strokeStyle = night ? 'rgba(210,222,245,.045)' : 'rgba(122,102,74,.052)';
+    g.lineWidth = 0.7;
     g.beginPath();
-    const step = 6;
-    for (let y = 0; y < H; y += step) { g.moveTo(0, y); g.lineTo(W, y); }
-    for (let x = 0; x < W; x += step) { g.moveTo(x, 0); g.lineTo(x, H); }
+    for (let y = 0; y < H; y += 4) { g.moveTo(0, y); g.lineTo(W, y); }
+    for (let x = 0; x < W; x += 5) { g.moveTo(x, 0); g.lineTo(x, H); }
     g.stroke();
   }
 
-  // Rich 7,600-stroke blank-canvas -> finished oil painting progression (~7.5s, strict 5.5ms/frame budget, 0% CPU when done!)
   const PLAN = [
-    { n: 740,  sc: 2.25, rate: 460, sweep: 1 }, // Phase 1: broad sweeping sky -> ground wash over empty linen
-    { n: 1300, sc: 1.55, rate: 620 },           // Phase 2: full-canvas dense underpainting coverage
-    { cel: 1 },
-    { featProg: 1 },                             // Phase 3: town, lighthouse, bridge, cranes & sailboats painted progressively
-    { n: 2300, sc: 1.02, rate: 740 },           // Phase 4: medium sculpted ridges, clouds, waves & foliage volumes
-    { featTouch: 1 },                            // Crisp glaze touch over architecture so silhouettes stay sharp
-    { n: 2800, sc: 0.68, rate: 820 }            // Phase 5: fine impressionist detail, highlights, wildflowers & glints
+    { kind: 'ground', rate: 7400 },
+    { kind: 'scumble', n: 1400, rate: 1120, sc: 1.25 },
+    { kind: 'celestial', rate: 60 },
+    { kind: 'structure', rate: 700, opacity: 0.74 },
+    { kind: 'scumble', n: 2080, rate: 1160, sc: 0.91 },
+    { kind: 'finish', rate: 1050, opacity: 1 },
+    { kind: 'scumble', n: 2050, rate: 1300, sc: 0.58 },
+    { kind: 'accents', rate: 800, opacity: 1 }
   ];
-  const TOTAL_STROKES = PLAN.reduce((s, p) => s + (p.n || 0), 0);
-  const progEl = $('#paint-prog');
+  const progEl = $('#paint-prog'), PAINT_BUDGET = 4;
   function setProgress(ratio, done) {
     if (!progEl) return;
-    progEl.style.transform = `scaleX(${clamp(ratio, 0, 1).toFixed(3)})`;
-    progEl.classList.toggle('done', !!done);
+    progEl.style.transform = `scaleX(${clamp(ratio).toFixed(3)})`;
+    if (done) progEl.classList.add('done');
+    else if (ratio === 0) progEl.classList.remove('done');
   }
 
-  function newScene(kind) {
+  function makeJob(g, scene, thumb = false) {
+    const cols = Math.ceil(W / (U * (thumb ? 26 : 11.8)));
+    const rows = Math.ceil(H / (U * (thumb ? 24 : 10.4)));
+    const ground = mk(cols, rows).getContext('2d'), pixels = ground.createImageData(cols, rows);
+    const scale = thumb ? 0.25 : 1;
+    const steps = PLAN.map(step => {
+      const count = step.n ? Math.ceil(step.n * scale) :
+        step.kind === 'ground' ? cols * rows : step.kind === 'celestial' ? 1 :
+        step.kind === 'accents' ? scene.accents.length : scene.features.length;
+      return { ...step, count, time: count / step.rate };
+    }).filter(step => step.count > 0);
+    return { g, scene, cols, rows, ground, pixels, shown: 0, steps, step: 0, index: 0,
+      duration: steps.reduce((n, step) => n + step.time, 0), elapsed: 0, units: 0, credit: 0,
+      R: mulberry32(scene.seed + 409), done: false, bursts: [] };
+  }
+
+  function paintingCard() {
+    const card = $('#card-wrap');
+    const left = card.offsetLeft, top = card.offsetTop;
+    return card.offsetWidth ? { left, right: left + card.offsetWidth, top } : null;
+  }
+
+  function newScene() {
     setView(VW, VH);
-    S = makeScene(st.place, st.season, engineWx(), isNight(), st.seeds[st.place]);
-    B = null;
-    PR = mulberry32((Math.random() * 4294967295) >>> 0);
-    strokes = 0; nextStamp = 2200;
-    job = { kind, step: 0, left: PLAN[0].n, acc: 0, featIdx: 0, done: false, bursts: [], g: pg };
-    $('#stamp-art').classList.remove('live');
+    S = makeScene(st.place, st.season, engineWx(), isNight(), st.seeds[st.place], paintingCard());
+    const target = REDUCED ? mk(pc.width, pc.height).getContext('2d') : pg;
+    if (REDUCED) target.setTransform(pc.width / W, 0, 0, pc.height / H, 0, 0);
+    job = makeJob(target, S);
+    stampPending = false;
+    if (!REDUCED) paintBlankCanvas(pg, S.pal.night);
     setProgress(0, false);
-
-    if (REDUCED) {
-      paintBlankCanvas(pg, S.pal.night);
-      for (let i = 0; i < 2400; i++) {
-        const sc = i < 600 ? 1.8 : i < 1500 ? 1.15 : 0.75;
-        strokeAt(pg, S, PR() * W, PR() * H, sc, PR);
-        strokes++;
-      }
-      drawFeatures(pg, 1);
-      paintCelestial(pg, S);
-      job.done = true;
-      setProgress(1, true);
-      updateStamp();
-    } else {
-      // Start truly from a blank empty linen canvas!
-      paintBlankCanvas(pg, S.pal.night);
-    }
-    initFx(); syncLight(); setLabel(); stampFallback(); thumbsDirty(); frame.static = false;
+    initFx(); syncLight(); setLabel(); stampFallback(); thumbsDirty();
+    frame.static = false;
+    wake();
   }
 
-  function drawFeatures(g, k) {
-    for (const f of S.features) drawFeature(g, k === 1 ? f : Object.assign({}, f, { a: f.a * k }), PR);
+  function groundMark(j, i) {
+    const x = (i % j.cols + 0.5) * W / j.cols, y = (((i / j.cols) | 0) + 0.5) * H / j.rows;
+    const c = probe(j.scene, x, y).c;
+    const d = j.pixels.data, k = i * 4;
+    d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255;
   }
 
-  function paintStep(dt) {
-    const t0 = performance.now(), budget = 5.5, g = job.g;
-
-    if (job.bursts.length) {
-      const b = job.bursts[0];
-      for (let i = 0; i < 8 && b.n > 0; i++, b.n--) {
-        const a = PR() * TAU, r = Math.sqrt(PR()) * 58 * U;
-        strokeAt(g, S, b.x + Math.cos(a) * r, b.y + Math.sin(a) * r * 0.8, 0.88, PR);
-        strokes++;
+  function revealGround(j, complete) {
+    const rows = complete ? j.rows : (j.index / j.cols) | 0;
+    if (rows <= j.shown) return;
+    const old = j.shown;
+    const start = Math.max(0, old - 4), dy = H / j.rows;
+    j.ground.putImageData(j.pixels, 0, 0, 0, old, j.cols, rows - old);
+    j.shown = rows;
+    const g = j.g;
+    g.imageSmoothingEnabled = true;
+    if (!complete) {
+      const edge = (rows - 1.5) * dy;
+      g.save();
+      g.beginPath(); g.moveTo(0, start * dy); g.lineTo(W, start * dy);
+      for (let i = 36; i >= 0; i--) {
+        const x = i * W / 36;
+        g.lineTo(x, edge + dy * (hash2(i, 0, j.scene.seed) - 0.5) * 1.7);
       }
-      if (b.n <= 0) job.bursts.shift();
+      g.closePath(); g.clip();
     }
+    g.drawImage(j.ground.canvas, 0, start, j.cols, rows - start, 0, start * dy, W, (rows - start) * dy);
+    if (!complete) g.restore();
+    if (complete) j.ground = j.pixels = null;
+  }
 
-    if (job.done) return;
-
-    const step = PLAN[job.step];
-    if (!step) {
-      job.done = true;
-      setProgress(1, true);
-      updateStamp();
-      return;
-    }
-
-    if (step.cel) {
-      paintCelestial(g, S);
-      next();
-    } else if (step.featTouch) {
-      drawFeatures(g, 0.72);
-      next();
-    } else if (step.featProg) {
-      // Paint features progressively (town houses, lighthouse, boats, bridge, trunks) over a few frames
-      const feats = S.features;
-      const perFrame = Math.max(3, Math.ceil(feats.length / 18));
-      for (let i = 0; i < perFrame && job.featIdx < feats.length; i++, job.featIdx++) {
-        drawFeature(g, feats[job.featIdx], PR);
+  function paintUnits(j, limit, deadline) {
+    const { g, scene, R } = j;
+    let count = 0;
+    while (count < limit && performance.now() < deadline) {
+      const p = j.steps[j.step];
+      if (!p) { j.done = true; break; }
+      const i = j.index;
+      if (p.kind === 'ground') {
+        BLOCK = true;
+        groundMark(j, i);
+        BLOCK = false;
+      } else if (p.kind === 'scumble') {
+        // R2 sampling keeps each pass evenly distributed, including its very first strokes.
+        const a = 0.5 + (j.units + scene.seed) * 0.754877666;
+        const b = 0.5 + (j.units + scene.seed) * 0.569840291;
+        strokeAt(g, scene, (a % 1) * W, (b % 1) * H, p.sc, R);
+      } else if (p.kind === 'celestial') {
+        paintCelestial(g, scene);
+      } else {
+        const f = (p.kind === 'accents' ? scene.accents : scene.features)[i];
+        if (f.sc != null) strokeAt(g, scene, f.x, f.y, f.sc, R);
+        else drawFeature(g, f, R, p.opacity);
       }
-      if (job.featIdx >= feats.length) next();
-    } else {
-      job.acc += step.rate * dt;
-      let n = Math.min(job.left, job.acc | 0);
-      job.acc -= n;
-      while (n-- > 0 && performance.now() - t0 < budget) {
-        let sx = PR() * W, sy;
-        if (step.sweep) {
-          const p = 1 - job.left / step.n;
-          const bandY = clamp(p * 1.18 - 0.08 + (PR() - 0.5) * 0.34, 0, 1);
-          sy = bandY * H;
-        } else {
-          sy = PR() * H;
-        }
-        strokeAt(g, S, sx, sy, step.sc, PR);
-        job.left--;
-        strokes++;
+      count++; j.units++;
+      if (++j.index === p.count) {
+        if (p.kind === 'ground') revealGround(j, true);
+        j.step++; j.index = 0;
+        j.elapsed += p.time;
+        if (j.step === j.steps.length) { j.done = true; break; }
+        if (limit !== Infinity) break;
       }
-      if (job.left <= 0) next();
     }
+    if (j.step === 0) revealGround(j, false);
+    return count;
+  }
 
-    setProgress(strokes / TOTAL_STROKES, false);
-    if (strokes >= nextStamp) { nextStamp += 2600; updateStamp(); }
-    function next() { job.step++; const s = PLAN[job.step]; if (s && s.n) job.left = s.n; }
+  function paintStep(dt, deadline) {
+    const j = job;
+    if (j.bursts.length) {
+      const b = j.bursts[0], R = j.R;
+      for (let i = 0; i < 8 && b.n > 0 && performance.now() < deadline; i++, b.n--) {
+        const a = R() * TAU, r = Math.sqrt(R()) * 58 * U;
+        strokeAt(j.g, S, b.x + Math.cos(a) * r, b.y + Math.sin(a) * r * 0.8, 0.88, R);
+      }
+      if (!b.n) j.bursts.shift();
+    }
+    if (j.done || st.paused) return;
+    const step = j.steps[j.step];
+    j.credit = Math.min(step.rate * 0.07, j.credit + step.rate * dt);
+    const current = j.step;
+    const spent = paintUnits(j, REDUCED ? Infinity : j.credit | 0, deadline);
+    j.credit = current === j.step ? Math.max(0, j.credit - spent) : 0;
+    if (!REDUCED || j.done) {
+      const step = j.steps[j.step];
+      setProgress((j.elapsed + (step ? j.index / step.rate : 0)) / j.duration, j.done);
+    }
+    if (j.done) {
+      if (REDUCED) { pg.drawImage(j.g.canvas, 0, 0, VW, VH); j.g = pg; }
+      stampPending = true;
+    }
   }
 
   // ---------- sprites: stars, lamps, beam, fireflies, birds, rain, snow ----------
@@ -2292,9 +2421,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
     const tt = clock, p = S.pal;
     if (S.stars.length) {
       sg.fillStyle = '#eef2ff';
+      sg.globalAlpha = 0.54;
+      sg.beginPath();
       for (const s of S.stars) {
-        sg.globalAlpha = s.k * (0.55 + 0.45 * Math.sin(tt * 1.6 + s.tw * 3 + Math.sin(tt * 0.37 + s.tw)));
-        sg.beginPath(); sg.arc(s.x, s.y, s.r, 0, TAU); sg.fill();
+        if (s.k >= 0.9) continue;
+        sg.moveTo(s.x + s.r, s.y); sg.arc(s.x, s.y, s.r, 0, TAU);
+      }
+      sg.fill();
+      for (const s of S.stars) {
+        if (s.k < 0.9) continue;
+        sg.globalAlpha = 0.62 + 0.34 * Math.sin(tt * 1.6 + s.tw * 3);
+        sg.beginPath(); sg.arc(s.x, s.y, s.r * sg.globalAlpha, 0, TAU); sg.fill();
       }
     }
     if (p.night && S.sun.vis) { sg.globalAlpha = 0.18 + 0.03 * Math.sin(tt * 0.5); const r = 70 * U; sg.drawImage(haloMoon, S.sun.x - r, S.sun.y - r, r * 2, r * 2); }
@@ -2336,18 +2473,28 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
       }
     }
     if (FX.rain.length) {
-      sg.strokeStyle = p.night ? 'rgb(150,166,196)' : 'rgb(214,222,234)'; sg.lineWidth = Math.max(0.8, 0.9 * U);
-      for (const r of FX.rain) {
-        const y = ((r.y + tt * r.v) % (H + 40)) - 20, x = ((r.x + y * 0.16) % W + W) % W;
-        sg.globalAlpha = r.a; sg.beginPath(); sg.moveTo(x, y); sg.lineTo(x + r.l * 0.16, y + r.l); sg.stroke();
+      sg.strokeStyle = p.night ? 'rgb(150,166,196)' : 'rgb(214,222,234)';
+      sg.lineWidth = Math.max(0.65, 0.87 * U);
+      for (const bright of [false, true]) {
+        sg.globalAlpha = bright ? 0.23 : 0.12;
+        sg.beginPath();
+        for (const r of FX.rain) {
+          if ((r.a > 0.2) !== bright) continue;
+          const y = ((r.y + tt * r.v) % (H + 40)) - 20, x = ((r.x + y * 0.16) % W + W) % W;
+          sg.moveTo(x, y); sg.lineTo(x + r.l * 0.16, y + r.l);
+        }
+        sg.stroke();
       }
     }
     if (FX.snow.length) {
       sg.fillStyle = p.night ? '#c4cee0' : '#ffffff';
+      sg.globalAlpha = 0.83;
+      sg.beginPath();
       for (const s of FX.snow) {
         const y = (s.y + tt * s.v) % H, x = s.x + Math.sin(tt * 0.7 + s.ph) * 9 * U;
-        sg.globalAlpha = 0.85; sg.beginPath(); sg.arc(x, y, s.r, 0, TAU); sg.fill();
+        sg.moveTo(x + s.r, y); sg.arc(x, y, s.r, 0, TAU);
       }
+      sg.fill();
     }
     for (let i = FX.rings.length - 1; i >= 0; i--) {
       const r = FX.rings[i], k = (performance.now() - r.t) / 700;
@@ -2542,7 +2689,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   }
   function changed(placeChanged) {
     if (!S) return;
-    newScene('over'); setLabel(); persist();
+    newScene(); persist();
     stampPostmark(placeChanged);
   }
   function persist() {
@@ -2584,7 +2731,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   });
   $('#repaint-btn').addEventListener('click', () => {
     st.seeds[st.place] = 1 + ((Math.random() * 99998) | 0);
-    newScene('repaint'); persist();
+    newScene(); persist();
   });
   // drag the sheet down to dismiss
   (function () {
@@ -2598,7 +2745,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   // ---------- language & pause ----------
   for (const b of $$('[data-lang]')) b.addEventListener('click', () => { if (st.lang === b.dataset.lang) return; st.lang = b.dataset.lang; store.set('folio-lang', st.lang); applyLang(); });
   const pauseBtn = $('#pause-btn');
-  function syncPause() { pauseBtn.setAttribute('aria-pressed', st.paused); pauseBtn.setAttribute('aria-label', t(st.paused ? 'pause.play' : 'pause.pause')); }
+  function syncPause() {
+    pauseBtn.setAttribute('aria-pressed', st.paused);
+    pauseBtn.setAttribute('aria-label', t(st.paused ? 'pause.play' : 'pause.pause'));
+    if (S) { frame.static = false; wake(); }
+  }
   pauseBtn.addEventListener('click', () => { st.paused = !st.paused; syncPause(); });
 
   // ---------- card: ink, flip, dog-ear fold, mini card ----------
@@ -2657,11 +2808,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   fold.addEventListener('click', doFold);
   mini.addEventListener('click', unfold);
 
-  // tapping the painting adds a burst of strokes there
+  // tapping the painting adds a burst of strokes there (works both while painting and once finished!)
   pc.addEventListener('pointerdown', e => {
-    if (!job || !S) return;
+    if (!job || REDUCED || st.paused) return;
     const r = pc.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    job.bursts.push({ x, y, n: 54 }); FX.rings.push({ x, y, t: performance.now() });
+    job.bursts.push({ x, y, n: 36 }); FX.rings.push({ x, y, t: performance.now() });
+    wake();
   });
 
   // ---------- keyboard ----------
@@ -2680,37 +2832,37 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
 
   // ---------- thumbnails (embed strip) ----------
   const thumbs = Array.from(document.querySelectorAll('[data-pick-place]'));
-  let thumbQueue = [], thumbTimer = 0;
+  let thumbQueue = [], thumbJob = null;
   function thumbsDirty() {
-    thumbs.forEach(b => { const on = +b.dataset.pickPlace === st.place; b.setAttribute('aria-pressed', on); });
+    thumbs.forEach(b => { b.setAttribute('aria-pressed', +b.dataset.pickPlace === st.place); });
     if (!thumbs.length) return;
-    const key = st.season + engineWx() + isNight();
-    if (thumbsDirty.key === key) return; thumbsDirty.key = key;
-    clearTimeout(thumbTimer);
+    const key = [st.season, engineWx(), isNight(), VW, ...st.seeds].join(':');
+    if (thumbsDirty.key === key) return;
+    thumbJob = null;
     thumbQueue = thumbs.map((_, i) => i);
+    thumbsDirty.key = key;
   }
-  function renderThumb(i) {
-    const btn = thumbs[i], cv = btn.querySelector('canvas'); if (!cv) return;
-    const w = Math.max(40, cv.clientWidth || 110), h = Math.max(30, cv.clientHeight || 40);
-    cv.width = w; cv.height = h;
-    const g = cv.getContext('2d');
-    const keep = [W, H];
-    setView(w * 2, h * 2);
-    const TS = makeScene(+btn.dataset.pickPlace, st.season, engineWx(), isNight(), st.seeds[+btn.dataset.pickPlace]);
-    const tc = mk(w * 2, h * 2), tg = tc.getContext('2d');
-    const gr = tg.createLinearGradient(0, 0, 0, h * 2);
-    gr.addColorStop(0, rgb(TS.pal.skyTop));
-    gr.addColorStop(0.52, rgb(TS.pal.skyLow));
-    gr.addColorStop(1, rgb(TS.pal.near));
-    tg.fillStyle = gr; tg.fillRect(0, 0, w * 2, h * 2);
-    const R = mulberry32(5 + i);
-    for (let k = 0; k < 340; k++) strokeAt(tg, TS, R() * W, R() * H, k < 160 ? 1.5 : 0.95, R);
-    for (const f of TS.features) drawFeature(tg, f, R);
-    paintCelestial(tg, TS);
-    setView(keep[0], keep[1]);
-    g.imageSmoothingEnabled = true; g.drawImage(tc, 0, 0, w, h);
+
+  function renderThumb(deadline) {
+    if (!thumbJob && !thumbQueue.length) return;
+    if (!thumbJob) {
+      const i = thumbQueue.shift(), cv = thumbs[i].querySelector('canvas');
+      const w = Math.max(40, cv.clientWidth || 110), h = Math.max(30, cv.clientHeight || 40);
+      const canvas = mk(w * 2, h * 2);
+      setView(canvas.width, canvas.height, true);
+      thumbJob = { cv, w, h, paint: makeJob(canvas.getContext('2d'), makeScene(i, st.season, engineWx(), isNight(), st.seeds[i]), true) };
+    }
+    const t = thumbJob, src = t.paint.g.canvas;
+    setView(src.width, src.height, true);
+    paintUnits(t.paint, Infinity, deadline);
+    setView(VW, VH);
+    if (!t.paint.done) return;
+    t.cv.width = Math.round(t.w * DPR);
+    t.cv.height = Math.round(t.h * DPR);
+    t.cv.getContext('2d').drawImage(src, 0, 0, t.cv.width, t.cv.height);
+    thumbJob = null;
   }
-  thumbs.forEach(b => b.addEventListener('click', () => { const i = +b.dataset.pickPlace; if (i === st.place) { st.seeds[i] = 1 + ((Math.random() * 99998) | 0); newScene('repaint'); return; } st.place = i; changed(true); buildPanel(); }));
+  thumbs.forEach(b => b.addEventListener('click', () => { const i = +b.dataset.pickPlace; if (i === st.place) { st.seeds[i] = 1 + ((Math.random() * 99998) | 0); newScene(); return; } st.place = i; changed(true); buildPanel(); }));
 
   // ---------- sizing ----------
   let lastW = 0, lastH = 0, resizeTimer = 0;
@@ -2730,57 +2882,71 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
   function onResize() {
     const [w, h] = measure();
     if (!w || !h) return;
-    if (!EMBED && w === lastW) return;            // ignore height-only changes (mobile toolbars)
+    if (!EMBED && w === lastW) return; // ignore mobile URL-bar height-only changes
     if (EMBED && w === lastW && h === lastH) return;
     lastW = w; lastH = h;
     if (!EMBED) folio.style.setProperty('--io-h', h + 'px');
-    sizeTo(w, h, true);
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => { newScene('over'); updateStamp(); }, 260);
+    resizeTimer = setTimeout(() => { sizeTo(w, h); newScene(); }, 180);
   }
 
-  // ---------- loop (60fps while painting, throttled 30fps for sprites, 0% CPU when idle!) ----------
-  let last = performance.now(), spriteAcc = 0, visible = true, raf = 0;
+  // ---------- loop: bounded painting work, throttled sprites, no idle animation frames ----------
+  let last = 0, spriteAcc = 0, visible = true, raf = 0;
   function hasSprites() {
     if (!S) return false;
     return !!(S.stars.length || FX.beam || FX.flies.length || FX.birds.length || FX.rain.length || FX.snow.length || FX.rings.length || (S.pal.lightsK > 0.3 && S.lights.length) || (S.pal.night && S.sun.vis));
   }
-  function frame(now) {
-    raf = requestAnimationFrame(frame);
-    const dt = Math.min(0.08, (now - last) / 1000); last = now;
-    if (!visible) return;
-    const live = !st.paused && !REDUCED;
-    if (live) { clock += dt; T += dt; }
-    if (job && ((!st.paused && !job.done) || job.bursts.length)) paintStep(st.paused ? 1 / 60 : dt);
-    if (thumbQueue.length) renderThumb(thumbQueue.shift());
-    spriteAcc += dt;
-    if (hasSprites()) {
-      if ((live && spriteAcc >= 0.033) || frame.static !== true) {
-        spriteAcc = 0;
-        drawSprites();
-        frame.static = !live;
-      }
-    } else if (frame.static !== true) {
-      sg.clearRect(0, 0, VW, VH);
-      frame.static = true;
-    }
+  function wake() {
+    if (visible && !document.hidden && !raf) raf = requestAnimationFrame(frame);
   }
-  document.addEventListener('visibilitychange', () => { visible = !document.hidden; last = performance.now(); });
-  if (EMBED && 'IntersectionObserver' in window) new IntersectionObserver(es => { visible = es[0].isIntersecting && !document.hidden; last = performance.now(); }).observe(folio);
-  pauseBtn.addEventListener('click', () => { frame.static = false; });
+  function frame(now) {
+    raf = 0;
+    if (!visible || document.hidden) { last = 0; return; }
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
+    last = now;
+    const deadline = performance.now() + PAINT_BUDGET;
+    const live = !st.paused && !REDUCED, sprites = hasSprites();
+    if (live) { clock += dt; spriteAcc += dt; }
+    if ((sprites && live && spriteAcc >= 1 / 30) || !frame.static) {
+      if (sprites) drawSprites();
+      else sg.clearRect(0, 0, VW, VH);
+      frame.static = true;
+      spriteAcc %= 1 / 30;
+    }
 
+    if (stampPending) {
+      stampPending = false;
+      const finished = job;
+      const engraveFinished = () => { if (job === finished) updateStamp(); };
+      if ('requestIdleCallback' in window) requestIdleCallback(engraveFinished, { timeout: 220 });
+      else setTimeout(engraveFinished, 0);
+    } else if (job && (!job.done && !st.paused || job.bursts.length)) {
+      paintStep(dt, deadline - (job.step === 0 ? 0.45 : 0));
+    }
+
+    // Thumbnails take a share of the same frame budget without delaying the main picture.
+    if ((thumbJob || thumbQueue.length) && deadline - performance.now() > 0.6) {
+      renderThumb(Math.min(deadline, performance.now() + 1.3));
+    }
+    if (stampPending || thumbJob || thumbQueue.length || live && hasSprites() ||
+        job && (!job.done && !st.paused || job.bursts.length)) wake();
+    else last = 0;
+  }
+  document.addEventListener('visibilitychange', () => { last = 0; wake(); });
+  if (EMBED && 'IntersectionObserver' in window) new IntersectionObserver(es => {
+    visible = es[0].isIntersecting; last = 0; wake();
+  }).observe(folio);
   // ---------- boot ----------
   function boot() {
     const [w, h] = measure();
     lastW = w; lastH = h;
-    sizeTo(w, h, false);
+    sizeTo(w, h);
     applyLang();
-    newScene('boot');
+    newScene();
     stampPostmark(false);
     entrance();
     if (EMBED && 'ResizeObserver' in window) new ResizeObserver(onResize).observe(folio);
     else window.addEventListener('resize', onResize);
-    raf = requestAnimationFrame(frame);
   }
   boot();
 

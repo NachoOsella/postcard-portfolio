@@ -23,6 +23,7 @@ button:hover,a:hover{color:var(--accent)}
 [hidden]{display:none!important}
 .folio{position:fixed;inset:0;container:folio / size;overflow:hidden}
 #paint{display:block;width:100%;height:100%;cursor:crosshair}
+#brush{position:absolute;inset:0 auto auto 0;width:100%;height:100%;pointer-events:none;transform:translateZ(0)}
 .paper{
   background-color:var(--paper);background-image:var(--grain,none),linear-gradient(107deg,#a3671e13,transparent 21%,#fffefa40 58%,#a06c210d);
 }
@@ -183,6 +184,7 @@ h1 i{font-weight:normal}
 <body>
 <main class="folio">
   <canvas id="paint" role="img" aria-label="Paisaje"></canvas>
+  <canvas id="brush" aria-hidden="true" hidden></canvas>
   <div class="folio-stage">
     <div id="card-wrap">
       <article class="postcard paper" aria-labelledby="intro-title">
@@ -237,7 +239,7 @@ h1 i{font-weight:normal}
 // All coordinates are in paint space. This function has no page dependencies.
 // Its return value includes the location of the motif to engrave on the stamp.
 function compose(canvas, {place, season, weather, night, seed, aspect}) {
-  const g = canvas.getContext('2d', {alpha:false,willReadFrequently:true});
+  let g = canvas.getContext('2d', {alpha:false,willReadFrequently:true});
   const H = 900, W = H * aspect, portrait = aspect < .91, u = Math.min(1.4, Math.sqrt(aspect / 1.6));
   const {sin, cos, PI, abs, floor, sqrt, pow, min, max} = Math, tau = 2*PI;
   const R = () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0) / 4294967296);
@@ -298,6 +300,22 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
   function cut(points,paint) {
     g.save();path(points);g.clip();paint();g.restore();
   }
+  // Clip a whole mountain range or cliff once. Running every individual
+  // brush stroke through a complex coastline clip is expensive on software canvas.
+  function cutLand(points,paint){
+    const dest=g,bottom=Math.min(H,Math.max(...points.map(p=>p[1]))+2);
+    const layer=typeof OffscreenCanvas==='function' ? new OffscreenCanvas(canvas.width,Math.ceil(bottom*canvas.height/H)) :
+      Object.assign(document.createElement('canvas'),{width:canvas.width,height:Math.ceil(bottom*canvas.height/H)});
+    g=layer.getContext('2d',{willReadFrequently:true});
+    g.scale(canvas.width/W,canvas.height/H);
+    paint();
+    g=dest;
+    cut(points,()=>{
+      g.resetTransform();
+      g.drawImage(layer,0,0);
+    });
+    layer.width=1;
+  }
   function stroke(points,c,w=1,a=1) {
     path(points);g.strokeStyle=ink(c);g.lineWidth=w;g.globalAlpha=a;g.stroke();g.globalAlpha=1;
   }
@@ -306,14 +324,23 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
   }
   // A knife-load splits at the trailing edge. The long edge carries a bead of lighter paint.
   function mark(x,y,l,w,angle,c,a=1) {
-    const dx=cos(angle)*l*.5,dy=sin(angle)*l*.5, tx=-sin(angle)*w*.5,ty=cos(angle)*w*.5;
+    const reach=l*.61+w;
+    if(x+reach<0||y+reach<0||x-reach>W||y-reach>H||a<.025)return;
+    const dx=cos(angle)*l*.5,dy=sin(angle)*l*.5,tx=-sin(angle)*w*.5,ty=cos(angle)*w*.5;
+    if(w<4&&l<40){
+      g.globalAlpha=a;g.fillStyle=ink(c);g.beginPath();
+      g.moveTo(x-dx,y-dy);g.lineTo(x+tx*1.34,y+ty*1.34);
+      g.lineTo(x+dx,y+dy);g.lineTo(x-tx*1.15,y-ty*1.15);
+      g.fill();g.globalAlpha=1;
+      return;
+    }
     g.globalAlpha=a;g.fillStyle=ink(c);g.beginPath();
     g.moveTo(x-dx+tx*.45,y-dy+ty*.45);
     g.quadraticCurveTo(x+tx*1.8,y+ty*1.8,x+dx+tx*.53,y+dy+ty*.53);
     g.lineTo(x+dx*.76,y+dy*.76);g.lineTo(x+dx*.92-tx*.64,y+dy*.92-ty*.64);
     g.quadraticCurveTo(x-tx*1.45,y-ty*1.45,x-dx*1.08-tx*.36,y-dy*1.08-ty*.36);
     g.fill();
-    if(w>4 && l>12){
+    if(w>6 && l>17){
       g.strokeStyle=ink(mix(c,sun,.25));g.lineWidth=max(.58,w*.08);
       g.beginPath();g.moveTo(x-dx*.78-tx*.55,y-dy*.78-ty*.55);
       g.quadraticCurveTo(x-tx*1.42,y-ty*1.42,x+dx*.66-tx*.75,y+dy*.66-ty*.75);g.stroke();
@@ -381,7 +408,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
     const blue=local('#274475'), purple=local('#64557d');
     const flake=night?'#86a9d7':gold?'#ffe2bf':milk;
     plane(silhouette,blue);
-    cut(silhouette,()=>{
+    cutLand(silhouette,()=>{
       for(let i=0;i<ridge.length-1;i+=4){
         const [x,y]=ridge[i], [x2,y2]=ridge[i+4];
         const d=bottom-y, f=cap(.45+(y2-y)/max(2,x2-x)*.45);
@@ -428,7 +455,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
             last=p;
           }
         }
-        for(let j=0;j<20;j++){
+        for(let j=0;j<14;j++){
           const t=R()**1.46*d, [px,py]=down(t),l=rnd(3,32)*u;
           let c=t<extent?mix(col,flake,R()*.52):mix(blue,face>.48?key:shade,rnd(.16,.71));
           if(t<4*u && lit>.41)c=flake;
@@ -471,13 +498,14 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
   }
   function pine(x,y,h,c) {
     stroke([[x,y],[x,y-h]],mix(c,dark,.6),h*.021);
-    for(let j=0;j<64;j++){
+    const branches=h<75*u?30:h<155*u?44:64;
+    for(let j=0;j<branches;j++){
       const t=R(),s=pick([-1,1]),l=(.02+.2*t)*h*rnd(.4,1.1);
       const z=y-h+t*h*.89;
       mark(x+s*l*.44,z,l,h*.047,s*.42,mix(c,shade,R()*.57));
       const pigment=mix(c,winter?milk:sun,R()*(winter?.9:.4));
       mark(x+s*l*.78,z+l*.06,l*.56,h*.027,s*.34,pigment);
-      if(h>140*u) for(let k=0;k<11;k++){
+      if(h>145*u) for(let k=0;k<(h>245*u?6:3);k++){
         const t=R();
         mark(x+s*l*t,z+l*(t-.37)*.45+rnd(-.032,.032)*h,h*rnd(.017,.072),h*rnd(.002,.012),s*rnd(-.31,.87),mix(c,pigment,t),.85);
       }
@@ -487,7 +515,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
     for(let i=0;i<8;i++){
       const cx=x+r*rnd(-.66,.66),cy=y+r*rnd(-.42,.36),size=r*rnd(.32,.61);
       disc(cx,cy,size,palette[0]);
-      for(let j=0;j<69;j++){
+      for(let j=0;j<(size<39*u?32:55);j++){
         const a=R()*tau,f=sqrt(R()),dx=cos(a)*f,dy=sin(a)*f;
         const k=cap(.21-dy*.49+dx*Math.sign(sunX-cx)*.23+rnd(-.2,.32));
         mark(cx+dx*size,cy+dy*size,size*rnd(.24,.82),size*rnd(.09,.33),a*.43-.73,palette[floor(k*4)],.96);
@@ -589,7 +617,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
     const cliff=edge([[W*.47,396],[W*.58,331],[W*.62,276],[W*.77,246],[W,237]],10*u);
     const land=[...cliff,[W,552],[W*.72,453],[W*.44,418]];
     plane(land,stone);
-    cut(land,()=>{
+    cutLand(land,()=>{
       for(let j=0;j<158;j++){
         const x=W*rnd(.48,1.12),v=sin(x/(28*u)+phase)*.5+.5;
         const c=mix(shade,local('#ce6832'),v*.86+R()*.24);
@@ -904,7 +932,8 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
   const width=canvas.width,height=canvas.height;
   const image=g.getImageData(0,0,width,height),data=image.data;
   const pigment=new Uint8ClampedArray(data);
-  const weave=Float32Array.from({length:65536},()=>R()-.5);
+  const weave=new Float32Array(65536);
+  for(let j=0;j<weave.length;j++)weave[j]=R()-.5;
   const scale=sqrt(width*height/1000000);
   for(let y=0,i=0;y<height;y++){
     const row=(y&255)<<8,top=(y>>2&255)<<8;
@@ -936,6 +965,7 @@ function prepare(options, make) {
   }
   const study=reduce(Math.max(2.4,Math.sqrt(width*height/126000)));
   const colors=study.getContext('2d').getImageData(0,0,study.width,study.height);
+  if(options.still)return {scene,colors,layers:[master]};
   const wash=reduce(Math.max(9,Math.sqrt(width*height/6100)));
   // A block-in has flat loads of pigment. Sample each one from the motif
   // rather than enlarging a blurred preview over the whole paper.
@@ -943,7 +973,7 @@ function prepare(options, make) {
   brush.drawImage(wash,0,0,block.width,block.height);
   let state=options.seed;
   const rand=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
-  for(let j=0;j<3500;j++){
+  for(let j=0;j<2200;j++){
     const x=rand()*block.width,y=rand()*block.height,i=4*((y|0)*block.width+(x|0));
     const l=rand()*18+5,r=rand()*4+1,dy=y>block.height*scene.waterline?0:l*(.41*Math.sin(x/48+y/34)-.18);
     const v=colors.data;
@@ -962,54 +992,78 @@ function studio() {
   };
 }
 const $=q=>document.querySelector(q);
-const paint=$('#paint'), ctx=paint.getContext('2d',{alpha:false}), progEl=$('#paint-prog');
-ctx.fillStyle='#e9dfc8';
-ctx.fillRect(0,0,paint.width,paint.height);
+// Develop the painting on opaque paper. When it is ready, leave it alone
+// and put the moving pigment on a much smaller transparent sheet.
+const paint=$('#paint'), base=paint.getContext('2d',{alpha:false});
+const brush=$('#brush'), liveInk=brush.getContext('2d'), progEl=$('#paint-prog');
+let ctx=base;
+base.fillStyle='#e9dfc8';
+base.fillRect(0,0,paint.width,paint.height);
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const sheet=(width,height)=>Object.assign(document.createElement('canvas'),{width,height});
-const random=Math.random, chooseOne=a=>a[Math.floor(random()*a.length)];
+const random=Math.random,chooseOne=a=>a[Math.floor(random()*a.length)];
+const compact=()=>paint.clientWidth<=700 || matchMedia('(pointer: coarse)').matches ||
+  navigator.hardwareConcurrency<=4 || navigator.deviceMemory<=4;
+const passes=[
+  {ms:1550,delay:39},{ms:2650,delay:70,step:26},
+  {ms:4000,delay:92,step:17},{ms:6000,delay:105,step:9}
+];
 let worker,workURL,art,paused=reduceMotion.matches,raf,timer,previousTime;
-function stop() {
+function stop(){
   cancelAnimationFrame(raf);
   clearTimeout(timer);
   previousTime=0;
 }
-function wake() {
+function wake(){
   stop();
   if(art && !paused && !document.hidden && !worker)raf=requestAnimationFrame(frame);
 }
-function commission(options,instant=false) {
+function sizeBrush(budget){
+  const {aspect,width}=art;
+  const w=Math.min(width,Math.round(Math.sqrt(budget*aspect)));
+  const h=Math.round(w/aspect);
+  brush.width=w;
+  brush.height=h;
+  ctx=liveInk;
+  brush.hidden=false;
+  Object.assign(art,{w,h,unit:Math.sqrt(w*h/1000000)});
+}
+function commission(options,instant=false){
   stop();
   worker?.terminate();
   worker=null;
   const w=paint.clientWidth,h=paint.clientHeight;
   if(!w||!h)return;
-  const ratio=Math.min(devicePixelRatio,2,Math.sqrt(2350000/(w*h)));
-  Object.assign(options,{width:Math.round(w*ratio),height:Math.round(h*ratio),aspect:w/h});
+  const small=compact();
+  const ratio=Math.min(devicePixelRatio,small?1.6:2,Math.sqrt((small?820000:1900000)/(w*h)));
+  Object.assign(options,{width:Math.round(w*ratio),height:Math.round(h*ratio),aspect:w/h,small,still:instant||paused});
   progEl.style.transform='scaleX(0)';
   progEl.classList.remove('done');
-  function display({scene,colors,layers}) {
+  function display({scene,colors,layers}){
     worker?.terminate();
     worker=null;
     const {width,height}=options;
+    if(art)releaseStudies();
+    brush.hidden=true;
+    ctx=base;
     if(paint.width!==width||paint.height!==height){
       paint.width=width;paint.height=height;
-      ctx.fillStyle='#e9dfc8';ctx.fillRect(0,0,width,height);
+      base.fillStyle='#e9dfc8';
+      base.fillRect(0,0,width,height);
     }
-    if(art)for(const layer of art.layers)layer.close?.();
-    const patterns=layers.map(layer=>{
-      const pat=ctx.createPattern(layer,'no-repeat');
-      pat.setTransform(new DOMMatrix().scale(width/layer.width,height/layer.height));
-      return pat;
+    art={...scene,...options,colors,layers,pass:0,done:0,elapsed:0,strip:0,currents:[],
+      w:width,h:height,unit:Math.sqrt(width*height/1000000)};
+    engrave(layers.at(-1),scene.focus);
+    if(options.still||paused)finish();
+    else art.studies=layers.map(source=>{
+      const pattern=base.createPattern(source,'no-repeat');
+      pattern.setTransform(new DOMMatrix().scale(width/source.width,height/source.height));
+      return pattern;
     });
-    engrave(layers[2],scene.focus);
-    art={...scene,...options,layers,colors,patterns,elapsed:0,pass:0,done:0,clock:0,
-      unit:Math.sqrt(width*height/1000000),rain:[],currents:[]};
-    if(instant||paused)finish();
     wake();
   }
   const fallback=()=>display(prepare(options,sheet));
-  if(!window.OffscreenCanvas || !window.Worker)return fallback();
+  if(!window.OffscreenCanvas||!window.Worker)return fallback();
   try{
     workURL??=URL.createObjectURL(new Blob([compose.toString(),'\n',prepare.toString(),'\n(',studio.toString(),')()'],{type:'text/javascript'}));
     const job=worker=new Worker(workURL);
@@ -1018,12 +1072,40 @@ function commission(options,instant=false) {
     job.postMessage(options);
   }catch{fallback()}
 }
+function releaseStudies(){
+  base.fillStyle='#000';
+  art.studies=null;
+  for(const layer of art.layers)layer.close?.();
+  art.layers.length=0;
+}
+function finish(){
+  if(art.layers.length)base.drawImage(art.layers.at(-1),0,0);
+  releaseStudies();
+  art.pass=passes.length;
+  progEl.classList.add('done');
+  sizeBrush(art.small?114000:246000);
+  art.top=Math.floor(art.h*(art.weather==='lluvia'?0:art.flow==='falls'?.27:art.flow==='grass'?art.windline:art.waterline));
+  if(art.weather==='lluvia')precipitation(90);
+}
 
-// Draw the imprint of a loaded flat brush with a split tip. The pattern stays in
-// canvas space regardless of stroke direction, so every pass can recover edges.
+// One closed contour for the ragged leading edge instead of hundreds of
+// pattern fills per frame. The paper underneath is never animated with CSS.
+function sweep(p){
+  const {w,h,studies}=art;
+  ctx.fillStyle=studies[0];
+  const edge=(1-p)*1.42-.21,right=(1-art.done)*1.42+.01;
+  ctx.beginPath();ctx.moveTo(right*w,0);
+  for(let i=0;i<=168;i++){
+    const t=i/168;
+    const j=.065*Math.sin(17*t)+.046*Math.sin(43*t)+.024*Math.cos(91*t)+random()*.052;
+    ctx.lineTo((edge+j)*w,t*h);
+    if(i%2===1)ctx.lineTo((edge+j-.025)*w,t*h);
+  }
+  ctx.lineTo(right*w,h);ctx.fill();
+  art.done=p;
+}
 function dab(x,y,l,r,a) {
   const c=Math.cos(a),s=Math.sin(a),dx=l*c,dy=l*s,bx=-r*s,by=r*c;
-  ctx.beginPath();
   ctx.moveTo(x-dx-bx,y-dy-by);
   ctx.lineTo(x+dx*.74-bx,y+dy*.74-by);
   ctx.lineTo(x+dx*1.12-bx*.65,y+dy*1.12-by*.65);
@@ -1032,155 +1114,115 @@ function dab(x,y,l,r,a) {
   ctx.lineTo(x+dx*.72+bx,y+dy*.72+by);
   ctx.lineTo(x-dx*1.05+bx,y-dy*1.05+by);
   ctx.lineTo(x-dx*.82,y-dy*.82);
-  ctx.fill();
+  ctx.closePath();
 }
-function sweep(p) {
-  const {width:w,height:h,unit:u,patterns}=art;
-  const bristle=Math.max(1.5,3.4*u);
-  const edge=(1-p)*1.41-.205,old=(1-art.done)*1.41-.205;
-  ctx.fillStyle=patterns[0];
-  for(let y=0;y<h+bristle;y+=bristle) {
-    const t=y/h,j=.065*Math.sin(17*t)+.046*Math.sin(43*t)+.024*Math.cos(91*t)+random()*.04;
-    const x=(edge+j)*w;
-    if(x>w||(old+j+.08)<0)continue;
-    const size=w*(old-edge+.069);
-    ctx.fillRect(x,y,size,bristle+1);
-    ctx.fillRect(x-random()*.038*w,y,size,bristle*.32);
-  }
-  art.done=p;
-}
-// A coprime stride visits the entire grid exactly once, distributing the small
-// touches between the larger blocks without keeping a queue of stroke objects.
-const passes=[
-  {ms:1570},{ms:2630,step:26,layer:1},{ms:4220,step:17,layer:2},
-  {ms:6300,step:9,layer:2}
-];
-function develop(delta) {
-  const {width:w,height:h,unit:u,patterns,pass}=art;
-  const {ms,step,layer}=passes[pass];
+// The last two passes add the fine detail from the full-size master.
+// All dabs in a batch share one paint operation.
+function develop(delta){
+  const {w,h,unit,pass}=art;
+  const {ms,step}=passes[pass];
   art.elapsed=Math.min(ms,art.elapsed+delta);
   let p=art.elapsed/ms;
-  if(!pass)sweep(p);
-  else {
-    const gap=step*u,nx=Math.ceil(w/(gap*2.4)),ny=Math.ceil(h/gap),n=nx*ny;
-    const goal=Math.ceil(n*p),end=performance.now()+2.4;
-    ctx.fillStyle=patterns[layer];
-    // Feather the first detailed layer, leaving the last pass to cut crisp edges.
-    ctx.globalAlpha=pass===2?.27:1;
+  if(pass===0)sweep(p);
+  else{
+    const gap=step*unit,nx=Math.ceil(w/(gap*2.4)),ny=Math.ceil(h/gap),n=nx*ny;
+    const goal=Math.min(Math.ceil(n*p),art.done+150);
+    ctx.fillStyle=art.studies[pass===1?1:2];
+    ctx.globalAlpha=pass===2?.32:1;
+    ctx.beginPath();
     while(art.done<goal){
       const i=art.done++*65537%n;
       const x=(i%nx+.24+random()*.52)*gap*2.4,y=(Math.floor(i/nx)+.24+random()*.52)*gap;
       const angle=y>h*art.waterline?.045:Math.sin(8*x/w+5*y/h)*.22-.12;
       dab(x,y,gap*(1.9+random()),gap*(.93+random()*.39),angle);
-      if(!(art.done%16)&&performance.now()>end)break;
     }
+    ctx.fill();
     ctx.globalAlpha=1;
     p=Math.min(p,art.done/n);
-    if(art.done<goal)art.elapsed=ms*p;
   }
-  progEl.style.transform='scaleX('+((pass+p)/passes.length)+')';
+  const progress=Math.floor(40*(pass+p)/passes.length);
+  if(progress!==art.progress){
+    art.progress=progress;
+    progEl.style.transform='scaleX('+progress/40+')';
+  }
   if(p>=1){
     art.pass++;art.elapsed=art.done=0;
-    if(art.pass===passes.length)progEl.classList.add('done');
+    if(art.pass===passes.length)finish();
   }
 }
-function finish(){
-  ctx.drawImage(art.layers[2],0,0);
-  if(art.weather==='lluvia')for(let i=0;i<7;i++)weatherPaint();
-  art.pass=passes.length;
-  progEl.classList.add('done');
+function precipitation(count,left=0,right=art.w){
+  const {unit:u,w,h,season}=art;
+  const snow=season==='invierno';
+  ctx.fillStyle=snow?'rgba(236,244,255,.73)':'rgba(216,240,255,.35)';
+  ctx.beginPath();
+  for(let i=0;i<count;i++)dab(left+random()*(right-left),random()*h,u*(snow?2.6:9),u*(snow?2:1),snow?.63:1.89);
+  ctx.fill();
 }
-
-// Use local pigment from the study. Nearby bristles share one wave phase.
-// Every new patch is first repainted in full detail to prevent pigment buildup.
-function wetPatch(x,y,strength=1,crest=0) {
-  const {width:w,height:h,clock:t,colors,patterns,flow,unit:u,night}=art;
+// Repaint a few wave crests at a time. Respect edges by sampling the small
+// color study, never reading pixels back from the full-resolution canvas.
+function touch(x,y,crest){
+  const {w,h,unit:u,colors,flow,waterline,night}=art;
   const X=x/w,Y=y/h;
-  const waterfall=flow==='falls' && Y>.3 && Y<.64;
-  const lake=Y>art.waterline,grass=flow==='grass' && Y>art.windline;
-  const sky=Y<.25;
-  const phase=waterfall?Y*85-t*6+X*21:lake?Y*105+Math.sin(X*21+Y*16)*2.5-t*2.5:
-    X*24+Y*11-t*1.75+Math.sin(Y*21+t);
-  const wind=crest||Math.sin(phase),length=(sky?23:lake?16:12)*u;
-  const a=waterfall?1.56:lake?wind*.043:grass?-1.32+wind*.29:sky?-.18+wind*.1:-1.15+wind*.5;
-  ctx.fillStyle=patterns[2];
-  dab(x,y,length*1.78,8*u,a);
+  if(X<=0||X>=1||Y<=0||Y>=1)return;
+  const fall=flow==='falls'&&Y<waterline,lake=Y>=waterline,grass=flow==='grass';
+  const a=fall?1.56:lake?.052*crest:grass?-1.32+crest*.26:-.17;
   const {width:sw,height:sh,data}=colors;
-  const stride=sw*4;
-  const i=4*(Math.floor(Y*sh)*sw+Math.floor(X*sw));
-  // Spare silhouettes, windows, spires and branches with a large tonal edge.
-  if(i<stride || i>=data.length-stride || Math.abs(data[i-4]-data[i+4])+Math.abs(data[i-stride]-data[i+stride])>81)return;
-  const light=(lake||waterfall?41:grass?29:sky?17:14)*(night?.76:1);
-  for(let j=0;j<4;j++) {
-    const d=(random()-.5)*length,b=(random()-.5)*8*u;
-    const xx=x+d*Math.cos(a)-b*Math.sin(a),yy=y+d*Math.sin(a)+b*Math.cos(a);
-    const k=4*(Math.floor(yy/h*sh)*sw+Math.floor(xx/w*sw));
-    if(k<0||k>=data.length||Math.abs(data[i]-data[k])>48)continue;
-    const value=light*(wind+random()*.56-.24);
-    ctx.fillStyle='rgb('+(data[k]+value)+','+(data[k+1]+value)+','+(data[k+2]+value*.87)+')';
-    ctx.globalAlpha=Math.min(.91,(.3+random()*.41)*strength);
-    dab(xx,yy,length*(.16+random()*.59),u*(.5+random()*(lake?.98:1.56)),a+random()*.1-.05);
+  const i=4*(Math.floor(Y*sh)*sw+Math.floor(X*sw)),stride=sw*4;
+  if(i<stride||i>=data.length-stride||Math.abs(data[i-4]-data[i+4])+Math.abs(data[i-stride]-data[i+stride])>81)return;
+  const v=crest*(night?38:55);
+  ctx.fillStyle='rgb('+(data[i]+v)+','+(data[i+1]+v)+','+(data[i+2]+v*.84)+')';
+  ctx.globalAlpha=.72*Math.abs(crest);
+  ctx.beginPath();
+  for(let j=0;j<4;j++){
+    dab(x+(random()-.5)*12*u,y+(random()-.5)*9*u,(5+random()*11)*u,(1+random()*1.6)*u,a+.09*random());
   }
+  ctx.fill();
   ctx.globalAlpha=1;
 }
-// A ripple is a succession of adjacent wet imprints. No translated canvas,
-// trails layer or animated geometry. Each dab remains until painted over.
-function currents(){
-  const {width:w,height:h,unit:u,flow,waterline,windline,currents}=art;
-  for(let i=0;i<26;i++){
+// Keep each tick local so the compositor need not invalidate the whole
+// viewport. Adjacent strips keep their pigment until their next turn.
+function live(){
+  const {small,w,h,flow,currents,waterline,windline,weather,unit:u,top}=art;
+  const strips=small?2:4,strip=art.strip++%strips;
+  const left=Math.floor(strip*w/strips),right=Math.floor((strip+1)*w/strips);
+  const from=art.tapped?0:top;
+  if(art.tapped)art.tapped--;
+  ctx.globalCompositeOperation='destination-out';
+  ctx.fillStyle='rgba(0,0,0,.58)';
+  ctx.fillRect(left,from,right-left,h-from);
+  ctx.globalCompositeOperation='source-over';
+  for(let i=strip;i<(small?16:36);i+=strips){
     let p=currents[i];
     if(!p||p.step>=p.end){
-      const fall=flow==='falls' && i%2===0;
-      const base=fall?.32:flow==='grass'?windline:waterline;
-      const y=(base+random()*(fall?.21:1-base))*h;
-      p=currents[i]={x:random()*w,y,fall,step:0,end:10+Math.floor(21*random()),sign:random()<.5?-1:1};
+      const fall=flow==='falls'&&random()<.62;
+      const start=fall?.32:flow==='grass'?windline:waterline;
+      const y=(start+random()*(fall?.19:.93-start))*h;
+      p=currents[i]={x:left+random()*(right-left-36*u),y,fall,step:0,end:5+Math.floor(7*random()),sign:random()<.5?-1:1};
     }
     const f=p.step++/p.end;
-    const x=p.x+(p.fall?0:f*83*u),y=p.y+(p.fall?f*101:Math.sin(f*4)*4)*u;
-    if(x<0||x>=w||y>=h)continue;
-    const crest=Math.sin(f*Math.PI)*p.sign;
-    wetPatch(x,y,1.27,crest);
+    const x=p.x+(p.fall?0:f*48*u),y=p.y+(p.fall?f*72:Math.sin(f*4)*5)*u;
+    touch(x,y,Math.sin(f*Math.PI)*p.sign);
   }
+  if(weather==='lluvia')precipitation(18,left,right);
 }
-function weatherPaint(){
-  const {rain,patterns,unit:u,width:w,height:h,season}=art;
-  const snow=season==='invierno',angle=snow?.63:1.89;
-  // Renew only a fraction of the precipitation at each tick.
-  ctx.fillStyle=patterns[2];
-  const count=snow?18:38;
-  if(rain.length>=count*7)for(let i=0;i<count;i++){
-    const {x,y}=rain.shift();
-    dab(x,y,13*u,3*u,angle);
-  }
-  ctx.fillStyle='#e1f3ff';
-  for(let j=0;j<count;j++){
-    const x=random()*w,y=random()*h;
-    ctx.globalAlpha=random()*(snow?.72:.26);
-    dab(x,y,u*(snow?2:9),u*(snow?1.45:.85),angle);
-    rain.push({x,y});
-  }
-  ctx.globalAlpha=1;
-}
-function frame(now) {
+function frame(now){
   if(document.hidden||paused||!art||worker)return;
-  const dt=previousTime?Math.min(85,now-previousTime):16;
+  const dt=previousTime?Math.min(230,now-previousTime):16;
   previousTime=now;
-  art.clock+=dt*.001;
   if(art.pass<passes.length)develop(dt);
-  if(art.pass>=3){
-    const {width:w,height:h}=art;
-    for(let j=0;j<29;j++)wetPatch(random()*w,random()*h);
-    currents();
-    if(art.weather==='lluvia')weatherPaint();
-    timer=setTimeout(()=>{raf=requestAnimationFrame(frame)},42);
-  }else raf=requestAnimationFrame(frame);
+  else live();
+  // Back off on slow devices instead of trying to catch up with extra draws.
+  const interval=passes[art.pass]?.delay??(art.small?152:126);
+  const delay=Math.max(interval,Math.min(240,Math.ceil((performance.now()-now)*4)));
+  timer=setTimeout(()=>{raf=requestAnimationFrame(frame)},delay);
 }
 paint.addEventListener('pointerdown',e=>{
   if(!art||paused||worker||art.pass<1)return;
-  const x=e.clientX*paint.width/paint.clientWidth,y=e.clientY*paint.height/paint.clientHeight;
-  for(let i=0;i<90;i++){
+  const x=e.clientX*art.w/paint.clientWidth,y=e.clientY*art.h/paint.clientHeight;
+  art.tapped=28;
+  for(let i=0;i<30;i++){
     const a=random()*6.283,d=random()*91*art.unit;
-    wetPatch(x+d*Math.cos(a),y+d*Math.sin(a),1.25);
+    touch(x+d*Math.cos(a),y+d*Math.sin(a),random()*2-1);
   }
 });
 document.addEventListener('visibilitychange',wake);

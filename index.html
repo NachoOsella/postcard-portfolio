@@ -301,7 +301,8 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
   const shape = (x,y) => [x*W,y*H];
   const focus = {x:.5,y:.25};
   let waterline=1.1, windline=.48, flow='grass', horizon=.45;
-  const falls=[];
+  const falls=[],clouds=[],surf=[];
+  let beacon=null;
   g.scale(canvas.width/W,canvas.height/H);
   function wash(y,bottom,stops) {
     const gr=g.createLinearGradient(0,y,0,bottom);
@@ -404,6 +405,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
       const r=min(rnd(.12,.34)*W,h*.79);
       for(let j=0;j<18;j++){
         const t=rnd(-1,1),cx=x+t*r,cy=y-r*(1-t*t)*rnd(.01,.24),size=r*rnd(.09,.27);
+        clouds.push([cx/W,cy/H,size/H]);
         for(let k=0;k<30;k++){
           const a=R()*tau,f=R()**.52,d=sin(a)*f;
           const c=mix(base,top,cap(.5-d*.73-t*.12+R()*.24));
@@ -669,6 +671,9 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
     }
     for(const t of [.12,.53,.9])mark(x-w*.09,y-h*t,h*.078,w*.14,1.57,shade);
     const z=y-h;
+    beacon=[x/W,(z-w*.36)/H,w/H];
+    // The surf line under the cliff, where the waves keep breaking.
+    for(let i=0;i<=40;i++){const f=i/40;surf.push([.437+f*.58,(418+f*62+max(0,f-.49)*139)/H])}
     plane([[x-w*.46,z],[x-w*.32,z-w*.67],[x+w*.32,z-w*.67],[x+w*.46,z]],dark);
     plane([[x-w*.49,z-w*.62],[x,z-w*1.04],[x+w*.49,z-w*.62]],red);
     mark(x,z-w*.36,w*.56,w*.29,0,light);
@@ -1122,7 +1127,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
     }
   }
   g.putImageData(image,0,0);
-  return {focus,waterline,flow,windline,horizon,falls,snowy};
+  return {focus,waterline,flow,windline,horizon,falls,snowy,clouds,beacon,surf};
 }
 
 // The worker paints the finished picture once, then plans how to repaint it in
@@ -1266,9 +1271,13 @@ function prepare(o, make) {
     });
     return {buf:f,n:list.length};
   }
-  // Moving water, spray, wind, rain and snow. They are animated on the GPU and
-  // never touch the painting itself: x,y,vx,vy, len,wid,angle,period, phase,alpha,kind,seed.
-  const live=[],n=o.small?.6:1,add=(...a)=>live.push(a);
+  // Everything that moves is a brush stroke too: it is laid down, travels a
+  // little while wet and dries away. They never touch the painting itself.
+  // x,y,vx,vy | len,wid,angle,period | phase,alpha,kind,seed | spin,side,flap,0
+  // kinds: 0 glint, 1 falling water, 2 spray, 3 rain, 4 snow, 5 gust, 6 cloud,
+  // 7 fog bank, 8 beam, 9 surf, 10 wing, 11 lamp, 12 splash
+  const live=[],n=o.small?.6:1,k9=H/900;
+  const add=(...a)=>{while(a.length<16)a.push(0);live.push(a)};
   function calm(x,y){
     if(x<2||y<2||x>W-2||y>H-2)return false;
     const p=3,d=1/lv[p].k,c=at(p,x,y,[0,0,0]);
@@ -1279,32 +1288,78 @@ function prepare(o, make) {
     }
     return D<95;
   }
-  if(scene.waterline<.98)for(let k=0,tries=0;k<250*n&&tries<4000;tries++){
+  const wet=o.weather==='lluvia',misty=o.weather==='niebla';
+  if(scene.waterline<.98)for(let k=0,tries=0;k<260*n&&tries<4000;tries++){
     const y=(scene.waterline+.008+R()*(.99-scene.waterline))*H,x=R()*W,P=2.4+R()*3,vx=(R()-.5)*16*s;
     if(inFalls(x,y)||!calm(x,y)||!calm(x+vx*P,y))continue;
     const depth=(y-water)/(H-water);
-    add(x,y,vx,0,(9+R()*26)*s*(.45+depth),(1.2+R()*1.7)*s*(.6+depth*.7),(R()-.5)*.08,P,R(),.4+R()*.4,0,R());k++;
+    add(x,y,vx,0,(10+R()*28)*s*(.45+depth),(1.6+R()*2.2)*s*(.6+depth*.7),(R()-.5)*.08,P,R(),.45+R()*.4,0,R());k++;
   }
   for(const [x0,x1,y0,y1] of falls){
-    for(let k=0;k<(x1-x0)*(y1-y0)/(650*s*s)*n;k++){
-      const x=x0+(x1-x0)*(.04+.92*R()),y=y0+(y1-y0)*R()*.82,vy=(80+R()*160)*s,P=min(.6+R()*1.5,(y1-y)/vy);
-      if(P>.3)add(x,y,0,vy,(18+R()*60)*s,(1.2+R()*2.4)*s,PI/2,P,R(),.3+R()*.45,1,R());
+    for(let k=0;k<(x1-x0)*(y1-y0)/(600*s*s)*n;k++){
+      const x=x0+(x1-x0)*(.04+.92*R()),y=y0+(y1-y0)*R()*.82,vy=(70+R()*150)*s,P=min(.8+R()*1.6,(y1-y)/vy);
+      if(P>.35)add(x,y,0,vy,(22+R()*60)*s,(1.6+R()*3)*s,PI/2,P,R(),.35+R()*.45,1,R());
     }
-    for(let k=0;k<max(2,(x1-x0)/(38*s))*n;k++)
-      add(x0+(x1-x0)*R(),y1-R()*14*s,(R()-.5)*12*s,-(5+R()*14)*s,(50+R()*90)*s,(24+R()*40)*s,(R()-.5)*.6,5+R()*5,R(),.1+R()*.12,2,R());
+    for(let k=0;k<max(2,(x1-x0)/(34*s))*n;k++)
+      add(x0+(x1-x0)*R(),y1-R()*14*s,(R()-.5)*12*s,-(5+R()*14)*s,(50+R()*90)*s,(20+R()*34)*s,(R()-.5)*.6,5+R()*5,R(),.14+R()*.14,2,R());
   }
-  if(scene.flow==='grass'&&scene.windline<.92)for(let k=0;k<12*n;k++)
-    add(R()*W,(scene.windline+.05+R()*(.9-scene.windline))*H,(26+R()*36)*s,0,(90+R()*150)*s,(8+R()*14)*s,(R()-.5)*.1,6+R()*6,R(),.1+R()*.08,5,R());
-  if(o.weather==='niebla')for(let k=0;k<14*n;k++)
-    add(R()*W,(scene.horizon*.5+R()*.5)*H,(7+R()*10)*s,0,(220+R()*320)*s,(60+R()*90)*s,(R()-.5)*.1,14+R()*9,R(),.07+R()*.06,2,R());
-  if(o.weather==='lluvia'){
-    if(scene.snowy)for(let k=0;k<240*n;k++){
-      const r=(2+R()*3.6)*s;
-      add(R()*W*1.1-W*.05,(R()*1.3-.3)*H,(R()-.5)*14*s,(24+R()*40)*s,r,r,0,9+R()*8,R(),.55+R()*.35,4,R());
+  if(scene.flow==='grass'&&scene.windline<.92)for(let k=0;k<14*n;k++)
+    add(R()*W,(scene.windline+.05+R()*(.9-scene.windline))*H,(26+R()*36)*s,0,(90+R()*150)*s,(8+R()*14)*s,(R()-.5)*.1,6+R()*6,R(),.12+R()*.08,5,R());
+  // Clouds are repainted as they drift: each stroke carries the paint it was loaded with.
+  const clouds=scene.clouds.filter(([x,y])=>x>-.05&&x<1.05&&y*H<sky);
+  const breeze=(R()<.5?-1:1)*(5+R()*6)*s;
+  if(clouds.length)for(let k=0;k<(wet?170:130)*n;k++){
+    const [cx,cy,sz]=clouds[Math.floor(R()*clouds.length)],r=sz*H,a=R()*2*PI,f=Math.sqrt(R())*.8;
+    const x=cx*W+cos(a)*r*f,y=cy*H+sin(a)*r*f*.5;
+    if(y<0||y>sky||x<0||x>W)continue;
+    const len=r*(.45+R()*.8);
+    add(x,y,breeze*(.7+R()*.6),0,len,len*(.16+R()*.16),-.16+R()*.26,8+R()*7,R(),.35+R()*.3,6,R());
+  }
+  if(misty)for(let k=0;k<24*n;k++)
+    add(R()*W,(scene.horizon*.55+R()*(1-scene.horizon*.55))*H,(R()<.5?-1:1)*(6+R()*9)*s,0,(260+R()*280)*s,(46+R()*70)*s,(R()-.5)*.06,16+R()*10,R(),.11+R()*.09,7,R());
+  if(scene.beacon){
+    // The lighthouse turns: two beams sweep across, the lamp flashes when one faces us.
+    const [bx,by,bw]=scene.beacon,x=bx*W,y=by*H,vis=o.night||misty||wet?1:o.weather==='dorado'?.75:.45,spin=2*PI/8;
+    for(const half of [0,.5]){
+      for(let k=0;k<9;k++)add(x,y,0,0,min(W*.26,340*s)*(.5+R()*.55),(5+R()*8)*s,.02+R()*.05,1e3,half,(.14+R()*.13)*vis,8,R(),spin,R()*.4);
+      add(x,y,0,0,bw*H*3.2,bw*H*2.2,0,1e3,half,.6*vis,11,R(),spin);
     }
-    else for(let k=0;k<280*n;k++){
-      const vy=(760+R()*420)*s,vx=-vy*.16;
-      add(R()*W*1.2,(R()*1.3-.45)*H,vx,vy,(24+R()*42)*s,(1+R()*.8)*s,atan2(vy,vx),.45+R()*.5,R(),.16+R()*.22,3,R());
+  }
+  for(let k=0;scene.surf.length&&k<90*n;k++){
+    const i=Math.floor(R()*(scene.surf.length-1)),[ax,ay]=scene.surf[i],[bx,by]=scene.surf[i+1],f=R();
+    const x=(ax+(bx-ax)*f)*W,y=(ay+(by-ay)*f)*H+(6+R()*18)*k9;
+    add(x,y,(R()-.5)*10*s,(R()-.2)*6*s,(16+R()*40)*s,(2.5+R()*4)*s,atan2((by-ay)*H,(bx-ax)*W)+(R()-.5)*.2,2.4+R()*2.4,R(),.5+R()*.35,9,R());
+  }
+  if(wet){
+    if(scene.snowy){
+      for(let k=0;k<260*n;k++){
+        const r=(2.2+R()*3.8)*s;
+        add(R()*W*1.1-W*.05,(R()*1.3-.3)*H,(R()-.5)*14*s,(24+R()*40)*s,r*1.7,r,R()*PI,9+R()*8,R(),.6+R()*.35,4,R(),(R()-.5)*2);
+      }
+      for(let k=0;k<22*n;k++){
+        const r=(7+R()*5)*s;
+        add(R()*W,(R()*1.3-.3)*H,(R()-.5)*20*s,(50+R()*40)*s,r*1.6,r,R()*PI,6+R()*5,R(),.45,4,R(),(R()-.5)*2);
+      }
+    }else{
+      for(let k=0;k<300*n;k++){
+        const vy=(760+R()*420)*s,vx=-vy*.16;
+        add(R()*W*1.2,(R()*1.3-.45)*H,vx,vy,(30+R()*46)*s,(1.4+R()*1.2)*s,atan2(vy,vx),.45+R()*.5,R(),.22+R()*.2,3,R());
+      }
+      if(scene.waterline<.98)for(let k=0;k<110*n;k++){
+        const y=(scene.waterline+.01+R()*(.98-scene.waterline))*H;
+        add(R()*W,y,0,0,(6+R()*12)*s*(.5+(y-water)/(H-water)),(1.6+R()*2)*s,0,.5+R()*.6,R(),.5+R()*.3,12,R());
+      }
+    }
+    // Veils of rain or snow sweeping across the distance.
+    for(let k=0;k<7*n;k++)
+      add(R()*W,(scene.horizon*.45+R()*.3)*H,(5+R()*8)*s,0,(220+R()*160)*s,(70+R()*70)*s,scene.snowy?PI/2:1.74,14+R()*8,R(),.07+R()*.05,7,R());
+  }
+  // A flock crosses the sky now and then, wings beating.
+  if(!wet&&!o.night&&o.place!=='jardin')for(let f=0;f<2;f++){
+    const dir=R()<.5?1:-1,speed=(22+R()*20)*s,P=W*1.5/speed,phase=R(),y0=(.06+R()*.2)*H,birds=3+Math.floor(R()*4);
+    for(let j=0;j<birds;j++){
+      const x=(dir>0?-.25*W:1.25*W)-dir*j*(14+R()*10)*s,y=y0+(R()-.5)*30*s+j*5*s,len=(7+R()*5)*s,wid=(1.8+R()*.8)*s,flap=7+R()*3,seed=R();
+      for(const side of [-1,1])add(x,y,dir*speed,0,len,wid,0,P,phase,.85,10,seed,0,side,flap);
     }
   }
   const liveBuf=new Float32Array(live.flat());
@@ -1371,41 +1426,96 @@ void main(){
   c+=bead*.055*k-(1.-smoothstep(-1.,-.55,v))*.035*k;
   o=vec4(c,a*v_k.z);
 }`;
+  // Moving touches use the same brush. Each one is laid from its heel to its tip
+  // while it travels, then dries away.
   const liveVS=`#version 300 es
 layout(location=0) in vec2 a_q;
 layout(location=1) in vec4 l_a;
 layout(location=2) in vec4 l_b;
 layout(location=3) in vec4 l_c;
+layout(location=4) in vec4 l_d;
 uniform vec2 u_size;uniform float u_time,u_fade,u_night;uniform sampler2D u_master;
-out vec2 v_q;out vec4 v_col;out float v_kind,v_seed;
+out vec2 v_uv,v_dim,v_k;out vec4 v_col;
 void main(){
-  float P=l_b.w,tau=fract(u_time/P+l_c.x),kind=l_c.z;
-  vec2 pos=l_a.xy+l_a.zw*tau*P;
-  if(kind>3.5&&kind<4.5)pos.x+=sin(u_time*.9+l_c.w*40.)*l_b.x*2.;
-  vec2 dir=vec2(cos(l_b.z),sin(l_b.z)),nor=vec2(-dir.y,dir.x);
-  vec2 p=pos+dir*a_q.x*l_b.x*.5+nor*a_q.y*l_b.y*.5;
-  vec3 base=textureLod(u_master,clamp(pos/u_size,0.,1.),0.).rgb,c;
-  float env=sin(3.14159*tau);env*=env;
-  if(kind<.5)c=base+vec3(.2,.19,.15)*(1.-.45*u_night);
-  else if(kind<1.5)c=mix(base,vec3(.98,.98,.95),.55);
-  else if(kind<2.5)c=mix(base,vec3(.97,.97,.95),.7);
-  else if(kind<3.5)c=vec3(.84,.89,.96);
-  else if(kind<4.5)c=vec3(.97,.98,1.);
-  else c=base*1.12+.05;
-  v_q=a_q;v_kind=kind;v_seed=l_c.w;v_col=vec4(c,l_c.y*env*u_fade);
+  float P=l_b.w,tau=fract(u_time/P+l_c.x),kind=floor(l_c.z+.5);
+  vec2 o=l_a.xy,pos=o+l_a.zw*tau*P,at=pos;
+  float ang=l_b.z,len=l_b.x,wid=l_b.y,alpha=l_c.y,rv=.3,fs=.6,env=-1.;
+  if(kind==0.){rv=.22;fs=.5;}
+  else if(kind==1.){rv=.35;fs=.62;}
+  else if(kind==3.){rv=.25;fs=.7;}
+  else if(kind==4.){pos.x+=sin(u_time*.9+l_c.w*40.)*len*1.4;ang+=u_time*l_d.x;rv=.12;fs=.82;}
+  else if(kind==6.){at=o;rv=.35;fs=.62;}
+  else if(kind==7.){rv=.4;fs=.58;}
+  else if(kind==9.){rv=.4;fs=.5;}
+  else if(kind==12.){rv=.15;fs=.35;}
+  else if(kind==8.||kind==11.){
+    float th=u_time*l_d.x+l_c.x*6.2832,cs=cos(th);
+    if(kind==8.){
+      ang=cs>0.?l_b.z:3.14159-l_b.z;
+      len*=.1+.9*abs(cs);
+      pos=o+vec2(cos(ang),sin(ang))*(len*.5+l_d.y*len);
+      wid*=1.+l_d.y*1.6;
+      alpha*=.3+.7*abs(cs);
+    }else alpha*=.2+.8*pow(max(0.,sin(th)),3.);
+    at=o;rv=0.;env=1.;
+  }else if(kind==10.){
+    float fl=.12+.45*sin(u_time*l_d.z+l_c.w*6.2832);
+    ang=l_d.y>0.?-fl:3.14159+fl;
+    pos+=vec2(cos(ang),sin(ang))*len*.46;
+    rv=0.;env=smoothstep(0.,.03,tau)*(1.-smoothstep(.97,1.,tau));
+  }
+  if(env<0.)env=smoothstep(0.,.06,tau)*(1.-smoothstep(fs,1.,tau));
+  vec3 base=textureLod(u_master,clamp(at/u_size,0.,1.),0.).rgb,c;
+  vec3 fogc=mix(vec3(.86,.87,.86),vec3(.3,.35,.47),u_night);
+  if(kind==0.)c=base+vec3(.2,.19,.15)*(1.-.45*u_night);
+  else if(kind==1.)c=mix(base,vec3(.98,.98,.95),.55);
+  else if(kind==2.)c=mix(base,vec3(.97,.97,.95),.7);
+  else if(kind==3.)c=mix(base,vec3(.86,.9,.97),.6);
+  else if(kind==4.)c=vec3(.97,.98,1.);
+  else if(kind==5.)c=base*1.12+.05;
+  else if(kind==6.)c=base*1.05+.025;
+  else if(kind==7.)c=mix(base,fogc,.75);
+  else if(kind==8.||kind==11.)c=vec3(1.,.93,.7);
+  else if(kind==9.)c=mix(base,vec3(.97,.97,.95),.78);
+  else if(kind==10.)c=base*.28;
+  else c=base+.24;
+  vec2 dir=vec2(cos(ang),sin(ang)),nor=vec2(-dir.y,dir.x);
+  float u=mix(-1.1,1.12,a_q.x*.5+.5),v=a_q.y*1.28;
+  vec2 p=pos+dir*u*len*.5+nor*v*wid*.5;
+  v_uv=vec2(u,v);v_dim=vec2(len,wid);v_k=vec2(l_c.w*997.,rv>0.?-1.15+2.45*clamp(tau/rv,0.,1.):2.);
+  v_col=vec4(c,alpha*env*u_fade);
   gl_Position=vec4(p.x/u_size.x*2.-1.,1.-p.y/u_size.y*2.,0.,1.);
 }`;
   const liveFS=`#version 300 es
 precision highp float;
-in vec2 v_q;in vec4 v_col;in float v_kind,v_seed;
+in vec2 v_uv,v_dim,v_k;in vec4 v_col;
 out vec4 o;
 ${noise}
 void main(){
-  float a;
-  if((v_kind>1.5&&v_kind<2.5)||v_kind>4.5){a=1.-smoothstep(.15,1.,length(v_q));a*=a;}
-  else if(v_kind>3.5)a=1.-smoothstep(.45,1.,length(v_q));
-  else a=(1.-smoothstep(.4,1.,abs(v_q.y)))*(1.-smoothstep(.3,1.,abs(v_q.x)))*(.6+.4*n1(v_q.y*3.+v_seed*20.));
-  o=vec4(v_col.rgb,v_col.a*a);
+  float u=v_uv.x,v=v_uv.y,seed=v_k.x;
+  float hairs=clamp(v_dim.y*.42,3.,28.),bv=(v*.5+.5)*hairs;
+  float hair=h1(floor(bv)+seed*1.37),streak=n1(bv*1.6+seed*3.1);
+  float prof=mix(.7,1.,smoothstep(-1.,-.5,u))*mix(1.,.5,smoothstep(.3,1.12,u));
+  float rag=(n1(u*v_dim.x*.07+seed*5.3)-.5)*.3+(n1(u*v_dim.x*.21+seed)-.5)*.12;
+  float a=1.-smoothstep(.7,1.,abs(v)/prof+rag);
+  float lead=-1.+(1.-sqrt(max(0.,1.-v*v*.6)))*.24+(streak-.5)*.1;
+  a*=smoothstep(lead-.06,lead+.14,u);
+  float end=.48+.6*hair;
+  a*=1.-smoothstep(end-.24,end,u);
+  a*=mix(1.,.5+.5*streak,smoothstep(-.4,1.,u));
+  a*=1.-smoothstep(v_k.y-.3,v_k.y,u+(hair-.5)*.2);
+  float bead=smoothstep(.15,.7,v)*(1.-smoothstep(.7,1.,v));
+  vec3 c=v_col.rgb*(1.+(streak-.5)*.1)+bead*.05;
+  o=vec4(c,v_col.a*a);
+}`;
+  // A primed canvas: a faint weave under the first washes.
+  const primeFS=`#version 300 es
+precision highp float;
+uniform float u_a;out vec4 o;
+void main(){
+  vec2 p=gl_FragCoord.xy;
+  float weave=sin(p.x*1.7)*sin(p.y*1.7),grain=fract(sin(dot(floor(p/2.),vec2(12.99,78.23)))*43758.55);
+  o=vec4(vec3(.925,.89,.81)+weave*.012+(grain-.5)*.028,u_a);
 }`;
   const blitVS=`#version 300 es
 uniform float u_flip;out vec2 v_uv;
@@ -1430,7 +1540,7 @@ void main(){o=vec4(texture(u_tex,v_uv).rgb,1.);}`;
     if(!gl.getProgramParameter(p,gl.LINK_STATUS)&&!gl.isContextLost())throw new Error(gl.getProgramInfoLog(p));
     return {p,u:n=>names[n]??=gl.getUniformLocation(p,n)};
   }
-  const strokeP=build(strokeVS,strokeFS),liveP=build(liveVS,liveFS),blitP=build(blitVS,blitFS);
+  const strokeP=build(strokeVS,strokeFS),liveP=build(liveVS,liveFS),blitP=build(blitVS,blitFS),primeP=build(blitVS,primeFS);
   const geometry=(data)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);return b};
   const strip=geometry(new Float32Array(Array.from({length:9},(_,i)=>[i/8,-1,i/8,1]).flat()));
   const quad=geometry(new Float32Array([-1,-1,1,-1,-1,1,1,1]));
@@ -1447,7 +1557,7 @@ void main(){o=vec4(texture(u_tex,v_uv).rgb,1.);}`;
   }
   const strokeAttribs=[[4,gl.FLOAT,false,0],[4,gl.FLOAT,false,16],[2,gl.FLOAT,false,32],[4,gl.UNSIGNED_BYTE,true,40]];
   const sets={paint:vao(strip,48,strokeAttribs),retouch:vao(strip,48,strokeAttribs),
-    live:vao(quad,48,[[4,gl.FLOAT,false,0],[4,gl.FLOAT,false,16],[4,gl.FLOAT,false,32]])};
+    live:vao(quad,64,[[4,gl.FLOAT,false,0],[4,gl.FLOAT,false,16],[4,gl.FLOAT,false,32],[4,gl.FLOAT,false,48]])};
   function point(set,start){
     gl.bindVertexArray(set.v);gl.bindBuffer(gl.ARRAY_BUFFER,set.b);
     set.attribs.forEach(([n,type,norm,off],i)=>gl.vertexAttribPointer(i+1,n,type,norm,set.stride,start*set.stride+off));
@@ -1498,6 +1608,13 @@ void main(){o=vec4(texture(u_tex,v_uv).rgb,1.);}`;
         sets[k].n=plan[k].n;
       }
     },
+    // Lay fresh primer over whatever was on the canvas.
+    prime(a){
+      onCanvas();blend(true);
+      gl.useProgram(primeP.p);gl.bindVertexArray(empty);
+      gl.uniform1f(primeP.u('u_a'),a);gl.uniform1f(primeP.u('u_flip'),0);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+    },
     // Settle the finished picture onto the canvas at once.
     fill(){onCanvas();blend(false);blit(master,true)},
     strokes(which,start,count){
@@ -1532,20 +1649,70 @@ const sheet=(width,height)=>Object.assign(document.createElement('canvas'),{widt
 const random=Math.random,chooseOne=a=>a[Math.floor(random()*a.length)];
 const compact=()=>paint.clientWidth<=700 || matchMedia('(pointer: coarse)').matches ||
   navigator.hardwareConcurrency<=4 || navigator.deviceMemory<=4;
-let gpu=null,flat=null,lost=false;
+// Without WebGL2 the same plan is painted with plain 2D dabs. Slower and
+// simpler, but the picture still grows from the first wash to the detail.
+function flatEasel(canvas){
+  const g=canvas.getContext('2d',{alpha:false});
+  let W=0,H=0,image=null,pattern=null,plan=null;
+  const bytes=new Map();
+  function dab(x,y,l,r,a){
+    const c=Math.cos(a),s=Math.sin(a),dx=l*c,dy=l*s,bx=-r*s,by=r*c;
+    g.moveTo(x-dx-bx,y-dy-by);
+    g.lineTo(x+dx*.74-bx,y+dy*.74-by);
+    g.lineTo(x+dx*1.12-bx*.65,y+dy*1.12-by*.65);
+    g.lineTo(x+dx*.87,y+dy*.87);
+    g.lineTo(x+dx*1.19+bx*.29,y+dy*1.19+by*.29);
+    g.lineTo(x+dx*.72+bx,y+dy*.72+by);
+    g.lineTo(x-dx*1.05+bx,y-dy*1.05+by);
+    g.lineTo(x-dx*.82,y-dy*.82);
+    g.closePath();
+  }
+  return {
+    keeps:true,
+    size(w,h){
+      if(w===W&&h===H)return false;
+      W=canvas.width=w;H=canvas.height=h;
+      g.fillStyle='#e9dfc8';g.fillRect(0,0,w,h);
+      return true;
+    },
+    master(img){image?.close?.();image=img;pattern=g.createPattern(img,'no-repeat')},
+    load(p){plan=p;bytes.clear()},
+    prime(a){g.globalAlpha=a;g.fillStyle='#ece3cf';g.fillRect(0,0,W,H);g.globalAlpha=1},
+    fill(){g.globalAlpha=1;g.drawImage(image,0,0)},
+    strokes(which,start,count){
+      if(count<=0||!plan)return;
+      const f=plan[which].buf;
+      if(!bytes.has(which))bytes.set(which,new Uint8Array(f.buffer));
+      const b=bytes.get(which);
+      g.beginPath();
+      for(let i=start;i<start+count;i++){
+        const k=i*12;
+        if(f[k+7]>.5){dab(f[k],f[k+1],f[k+2]*.45,f[k+3]*.42,f[k+4]);continue}
+        g.save();
+        g.globalAlpha=f[k+8];
+        g.fillStyle='rgb('+b[k*4+40]+','+b[k*4+41]+','+b[k*4+42]+')';
+        g.beginPath();dab(f[k],f[k+1],f[k+2]*.45,f[k+3]*.42,f[k+4]);g.fill();
+        g.restore();
+      }
+      g.globalAlpha=.95;g.fillStyle=pattern;g.fill();g.globalAlpha=1;
+    },
+    present(){}
+  };
+}
+let gpu=null,lost=false;
 function surface(){
-  try{gpu=easel(paint)}catch(e){console.warn(e);gpu=null}
+  try{gpu=easel(paint)}catch(e){console.warn('WebGL2 painting unavailable:',e);gpu=null}
   if(gpu)return;
   // A canvas that has been asked for WebGL cannot draw in 2D; start from a fresh one.
   const fresh=paint.cloneNode();
   paint.replaceWith(fresh);paint=fresh;
-  flat=paint.getContext('2d',{alpha:false});
+  gpu=flatEasel(paint);
 }
 surface();
 paint.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;stop()});
 paint.addEventListener('webglcontextrestored',()=>{lost=false;art=null;surface();render(true)});
 
-let worker,workURL,art=null,paused=reduceMotion.matches,raf=0,lastNow=0,lastDraw=0,shown=-1;
+let worker,workURL,art=null,paused=false,raf=0,lastNow=0,lastDraw=0,shown=-1;
 function progress(p){
   const v=Math.round(p*60);
   if(v===shown)return;
@@ -1565,10 +1732,14 @@ function frame(now){
   raf=0;
   if(!art||paused||document.hidden||lost)return;
   const living=art.phase==='live';
+  // With reduced motion the finished picture stays still.
+  if(living&&reduceMotion.matches)return;
   // The finished picture moves gently; small devices redraw it half as often.
-  if(living&&art.small&&now-lastDraw<31){raf=requestAnimationFrame(frame);return}
+  if(living&&(art.small||gpu.keeps)&&now-lastDraw<31){raf=requestAnimationFrame(frame);return}
   const dt=lastNow?Math.min(.1,(now-lastNow)/1000):1/60;
   lastNow=lastDraw=now;
+  // First the old picture disappears under fresh primer: a blank canvas.
+  if(art.clock<0)gpu.prime(Math.min(1,dt/-art.clock));
   art.clock+=dt;
   if(living)retouch();
   else develop();
@@ -1611,7 +1782,7 @@ function commission(options,instant=false){
   const small=compact();
   const ratio=Math.min(devicePixelRatio,small?1.6:2,Math.sqrt((small?820000:1900000)/(w*h)));
   Object.assign(options,{width:Math.round(w*ratio),height:Math.round(h*ratio),aspect:w/h,small,
-    instant:instant||paused,still:reduceMotion.matches||!gpu,avoid:avoidRect()});
+    instant:instant||paused,still:false,avoid:avoidRect()});
   shown=-1;
   progEl.classList.remove('done');
   progEl.classList.add('busy');
@@ -1619,19 +1790,14 @@ function commission(options,instant=false){
     worker?.terminate();
     worker=null;
     engrave(master,scene.focus);
-    if(!gpu){
-      paint.width=options.width;paint.height=options.height;
-      flat.drawImage(master,0,0);
-      master.close?.();
-      art=null;progress(1);
-      return;
-    }
-    gpu.size(options.width,options.height);
+    const blank=gpu.size(options.width,options.height);
     gpu.master(master);
-    master.close?.();
+    if(!gpu.keeps)master.close?.();
     if(plan)gpu.load(plan);
     art={plan,night:options.night?1:0,small,clock:0,drawn:0,ri:0,rt:0,liveAt:0,phase:'paint'};
     if(!plan?.paint.n){gpu.fill();art.phase='live';progress(1)}
+    else if(blank)gpu.prime(1);
+    else art.clock=-.9;
     gpu.present(0,0,art.night);
     stop();wake();
   }
@@ -1890,11 +2056,7 @@ function togglePause(){
   else wake();
 }
 $('#pause-btn').onclick=togglePause;
-reduceMotion.addEventListener('change',()=>{
-  paused=reduceMotion.matches;
-  if(paused&&art?.phase==='paint'){gpu.fill();art.phase='live';gpu.present(0,0,art.night);progress(1)}
-  pauseControl();stop();wake();
-});
+reduceMotion.addEventListener('change',()=>{stop();wake()});
 function syncScene(){
   syncPicker();
   $('#origin').textContent=slips[0].cycle.textContent.toUpperCase();

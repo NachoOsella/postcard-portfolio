@@ -1137,22 +1137,56 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
   // letters in a clearing on the slope.
   function pueblo() {
     const hz=portrait?330:380,pk=portrait?.8:1;
+    const along=(list,x)=>{
+      for(let i=1;i<list.length;i++){
+        const [ax,ay]=list[i-1],[bx,by]=list[i];
+        if(x>=ax&&x<=bx)return ay+(by-ay)*(x-ax)/max(.01,bx-ax);
+      }
+      return x<list[0][0]?list[0][1]:list.at(-1)[1];
+    };
     sky(hz,portrait?92:104);
-    // Low, dark sierras along the far shore; a broader one to the left.
+    // The Comechingones stand blue and far off; nearer, the low wooded hills of
+    // the far shore catch the light on their tops, with fields in between.
+    range(hz-58*u,26*u,mix(mix(local('#7d82b2'),haze,.45),key,.12),H,false);
     const far=edge(series(16,t=>[t*W,hz-6*u-30*u*Math.exp(-(((t-.28)/.15)**2))-9*u*sin(t*11+phase)**2]),3*u,3);
-    const farC=mix(mix(green[0],green[1],.5),haze,.45);
-    tagged('solid',()=>plane(apron(far,hz+8),farC));
-    for(const [x,y] of far)for(let j=0;j<5;j++)mark(x+rnd(-8,8)*u,y+rnd(0,14)*u,rnd(6,24)*u,rnd(2,5)*u,rnd(-.3,.3),mix(farC,pick([shade,haze,green[2]]),R()*.35),.7);
-    // The lake is pale with the sky it reflects.
-    sea(hz+4,mix(local('#a9c6d2'),haze,.25),local('#5f8599'));
-    const deep=local('#5f8599');
-    for(const [x0,x1,y,th] of [[-.02,.17,.5,6],[.29,.36,.475,3],[.84,1.02,.455,4]]){
-      const a=x0*W,b=x1*W,yy=y*H;
-      tagged('leaf',()=>{
-        plane([...edge([[a,yy],[a+(b-a)*.3,yy-th*u],[a+(b-a)*.75,yy-th*1.2*u],[b,yy]],1.2*u,3),[b,yy+2],[a,yy+2]],mix(green[0],haze,.2));
-        for(let i=0;i<(b-a)/(2*u);i++)mark(rnd(a,b),yy-rnd(0,th)*u,rnd(3,9)*u,rnd(1.5,3.5)*u,rnd(-.4,.4),mix(pick(green),haze,.3),.9);
+    const farC=mix(mix(green[1],green[2],.3),haze,.36);
+    const farLand=apron(far,hz+8);
+    tagged('solid',()=>{
+      plane(farLand,farC);
+      cutLand(farLand,()=>{
+        for(let i=0;i<W/(1.4*u);i++){
+          const x=R()*W,top=along(far,x),f=R(),y=top+f*(hz+8-top);
+          const lit=cap(.75-f*.9+rnd(-.2,.2));
+          mark(x,y,rnd(5,18)*u,rnd(2,5)*u,rnd(-.4,.4),lit>.55?mix(farC,key,.28):lit<.25?mix(farC,shade,.35):mix(farC,green[2],.25),.8);
+        }
+        for(const [a,b] of [[.02,.12],[.55,.7],[.78,.9]])for(let i=0;i<40;i++){
+          const x=W*rnd(a,b),y=hz-rnd(0,7)*u;
+          mark(x,y,rnd(8,20)*u,rnd(1.5,3)*u,-.03,mix(mix(green[3],sun,.25),haze,.35),.7);
+        }
       });
-      for(let i=0;i<(b-a)/(3*u);i++)mark(rnd(a,b),yy+rnd(2,th*1.8)*u,rnd(6,20)*u,rnd(1,2)*u,0,mix(green[0],deep,R()*.6),.4);
+      stroke(far.map(([x])=>[x,hz+3.5]),mix(local('#d9c79c'),haze,.35),1.2*u,.6);
+    });
+    // The lake: the sky in it toward the far shore, deep blue near us.
+    sea(hz+4,mix(local('#76a7bd'),haze,.12),local('#1d4b69'));
+    const deep=local('#1d4b69');
+    for(let i=0;i<W/(1.8*u);i++){
+      const x=R()*W,y=hz+5+R()**2*18*u;
+      mark(x,y,rnd(10,40)*u,rnd(1,3)*u,0,mix(farC,deep,.3),.45);
+    }
+    for(let k=0;k<6;k++){
+      const y=hz+rnd(12,170)*u,x0=R()*W,len=rnd(.15,.45)*W;
+      for(let i=0;i<len/(6*u);i++)mark(x0+R()*len,y+rnd(-1.5,1.5)*u*(1+(y-hz)/90),rnd(14,40)*u,rnd(.8,1.8)*u,0,mix(milk,haze,.3),.22);
+    }
+    // Two wooded islands, each with a rocky rim and its reflection.
+    for(const [x0,x1,y,th] of [[-.03,.15,.5,12],[.27,.355,.478,6]]){
+      const a=x0*W,b=x1*W,yy=y*H,w=b-a;
+      const hump=edge([[a,yy],[a+w*.15,yy-th*.6*u],[a+w*.45,yy-th*u],[a+w*.8,yy-th*.7*u],[b,yy]],1.2*u,3);
+      for(let i=0;i<w/(2.5*u);i++)mark(rnd(a,b),yy+rnd(2,th*1.6)*u,rnd(6,22)*u,rnd(1,2)*u,0,mix(green[0],deep,R()*.5),.45);
+      tagged('leaf',()=>{
+        plane([...hump,[b,yy+2],[a,yy+2]],mix(green[0],haze,.25));
+        for(let x=a+2*u;x<b-2*u;x+=rnd(2,5)*u)crown(x,along(hump,x)+rnd(1,3)*u,rnd(2.5,5.5)*u*(th/10+.4),green.map(c=>mix(c,haze,.28)));
+      });
+      for(let i=0;i<w/(3*u);i++)mark(rnd(a,b),yy+rnd(-1,1)*u,rnd(3,7)*u,rnd(1,2)*u,0,mix(local('#cbbfae'),haze,.3),.8);
     }
     // Far across the water, the Embalse nuclear plant: the turbine hall, the
     // concrete stack and the domed containment, small and blue with distance.
@@ -1191,13 +1225,6 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
     // The cerro: a long convex flank from the bottom corner to a broad top.
     const top=hz+(portrait?42:62);
     const ridge=edge([[-W*.04,H*.99],[W*.2,H*.84],[W*.38,H*.69],[W*.5,top+48],[W*.57,top+12],[W*.63,top],[W*.74,top-5],[W*.86,top+3],[W+10,top+16]],4*u,4);
-    const along=(list,x)=>{
-      for(let i=1;i<list.length;i++){
-        const [ax,ay]=list[i-1],[bx,by]=list[i];
-        if(x>=ax&&x<=bx)return ay+(by-ay)*(x-ax)/max(.01,bx-ax);
-      }
-      return x<list[0][0]?list[0][1]:list.at(-1)[1];
-    };
     const ridgeAt=x=>along(ridge,x);
     const flankAt=y=>{
       for(let i=1;i<ridge.length;i++){
@@ -1232,7 +1259,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
       }
       // Houses along the streets, each with its roof, wall and shadow.
       for(const o of rows)for(let x=rnd(0,14)*u;x<meet;x+=rnd(9,18)*u*near(shoreY(x)+o)){
-        if(R()<.28)continue;
+        if(R()<.42)continue;
         const side=R()<.5?-1:1,s=near(shoreY(x)+o),y=shoreY(x)+o+side*(5+R()*4)*u*s+(side<0?0:7*u*s);
         town.push([y,()=>tagged('solid',()=>{
           const w=rnd(7,12)*u*s,h=w*rnd(.45,.6),lean=-.13*w;
@@ -1257,6 +1284,29 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
         const x=R()*meet*.9,y=rnd(shoreY(x)+20*u,H*.95);
         town.push([y,()=>pine(x,y,rnd(30,60)*u*near(y),green[0])]);
       }
+      // Rows of poplars along a few streets, tall and dark against the roofs.
+      for(let r=0;r<5;r++){
+        const o=rnd(30,200)*pk*u,x0=R()*meet*.7,n=4+floor(R()*6);
+        for(let j=0;j<n;j++){
+          const x=x0+j*rnd(7,10)*u*near(shoreY(x0)+o),y=shoreY(x)+o;
+          if(x>meet||y>H)continue;
+          town.push([y,()=>tagged('leaf',()=>{
+            const h=rnd(22,34)*u*near(y),w=h*.17;
+            for(let k=0;k<16;k++){
+              const f=R(),half=w*sin(PI*min(1,f*1.1+.05));
+              mark(x+rnd(-1,1)*half*.6,y-f*h,h*rnd(.12,.25),max(1,half*.9),1.57+rnd(-.2,.2),treeC(f>.5&&R()<.5?.62:.3+R()*.2),.95);
+            }
+          })]);
+        }
+      }
+      // Small boats moored off the beach.
+      for(let i=0;i<7;i++){
+        const x=rnd(.04,.42)*meet/.5*.5,y=shoreY(x)-rnd(3,12)*u;
+        town.push([y,()=>tagged('solid',()=>{
+          mark(x,y,6*u,1.8*u,0,pick([milk,local('#d64b3a'),local('#3d6fa8')]),.95);
+          if(R()<.5)stroke([[x,y],[x,y-9*u]],mix(milk,haze,.2),.5*u,.9);
+        })]);
+      }
       town.sort((a,b)=>a[0]-b[0]).forEach(([,fn])=>fn());
     });
     // The monte. Its colour comes from the light on the hill: bright on the
@@ -1270,7 +1320,27 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
       const depth=cap((y-top)/(H-top)),across=(x-flankAt(y))/W;
       return .78-across*1.05-fold(x,y)*.42+.1*(1-depth)+.07*sin(x/(70*u)+y/(41*u))+.05*sin(x/(23*u)-y/(31*u));
     };
-    const hillC=(x,y,d=0)=>{const depth=cap((y-top)/(H-top));return mix(tint(bright(x,y)+d),haze,.3*(1-depth)**2)};
+    const hillC=(x,y,d=0)=>{
+      const depth=cap((y-top)/(H-top)),b=bright(x,y);
+      return mix(mix(tint(b+d),key,night?0:.14*(1-depth)*cap(b+.2)),haze,.3*(1-depth)**2);
+    };
+    // Granite breaks through the scrub in rounded, lichen-grey boulders.
+    const granite=[local('#5d5650'),local('#8e857d'),local('#b7aca1'),local('#ddd2c4')];
+    function boulders(x,y,r){
+      const depth=cap((y-top)/(H-top)),hz2=.3*(1-depth)**2;
+      tagged('solid',()=>{
+        for(let k=0,n=2+floor(R()*3);k<n;k++){
+          const bx=x+rnd(-1,1)*r*.9,by=y+rnd(-.3,.4)*r,br=r*rnd(.35,.7);
+          disc(bx+br*.15,by+br*.25,br*1.02,mix(mix(granite[0],green[0],.4),haze,hz2),.85);
+          plane(series(10,t=>{const a=PI+t*PI;return [bx+cos(a)*br,by+sin(a)*br*.75]}).concat([[bx+br,by+br*.35],[bx-br,by+br*.35]]),mix(granite[1],haze,hz2));
+          for(let j=0;j<5;j++){
+            const a=rnd(-2.6,-1.6);
+            mark(bx+cos(a)*br*.45,by+sin(a)*br*.4,br*rnd(.4,.8),br*rnd(.12,.25),a+1.57,mix(granite[R()<.5?2:3],haze,hz2),.9);
+          }
+          mark(bx+br*.2,by+br*.1,br*.6,br*.06,rnd(.6,1.2),mix(granite[0],haze,hz2),.6);
+        }
+      });
+    }
     // A rounded tree crown: shadow beneath, a body, lobes catching the light on
     // the sun's side and a few bright touches along that rim.
     function canopy(x,y,r,cf){
@@ -1308,11 +1378,12 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
         for(let k=0,n=W/(r*1.1);k<n;k++){
           const x=R()*(W+2*r)-r,yy=y+R()*band,rr=r*rnd(.6,1.4);
           if(yy<ridgeAt(x)-rr*.25)continue;
-          crowns.push([x,yy,rr]);
+          crowns.push([x,yy,rr,t>.12&&R()<.035]);
         }
         y+=band;
       }
-      crowns.sort((a,b)=>a[1]-b[1]).forEach(([x,y,r])=>{
+      crowns.sort((a,b)=>a[1]-b[1]).forEach(([x,y,r,rock])=>{
+        if(rock)return boulders(x,y,r*.9);
         const j=rnd(-.08,.08),hue=R()<.18?green[3]:R()<.15?shade:null,hk=rnd(.1,.25);
         canopy(x,y,r,d=>hue?mix(hillC(x,y,d+j),hue,hk):hillC(x,y,d+j));
       });
@@ -1358,15 +1429,15 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
       }
     });
     // Two tall masts on the crest and a shorter one with its panels below them.
-    const steel=mix(dark,haze,.4),pale=mix(milk,haze,.3);
+    const steel=mix(dark,haze,.28),pale=mix(milk,haze,.15);
     tagged('solid',()=>{
       for(const [t,hh,drop] of [[.605,.3,0],[.628,.26,0],[.7,.22,.07]]){
-        const x=W*t,base=ridgeAt(x)+drop*H*pk+2*u,h=hh*H*pk,w=3*u;
-        stroke([[x-w,base],[x-w*.25,base-h]],steel,1.1*u);
-        stroke([[x+w,base],[x+w*.25,base-h]],pale,1.1*u);
-        for(let j=0;j<24;j++){
-          const f=j/24,g2=(j+1)/24;
-          stroke([[x-w*(1-f*.75),base-h*f],[x+w*(1-g2*.75),base-h*g2]],steel,.45*u,.7);
+        const x=W*t,base=ridgeAt(x)+drop*H*pk+2*u,h=hh*H*pk,w=3.6*u;
+        stroke([[x-w,base],[x-w*.3,base-h]],pale,1.5*u);
+        stroke([[x+w,base],[x+w*.3,base-h]],steel,1.5*u);
+        for(let j=0;j<26;j++){
+          const f=j/26,g2=(j+1)/26;
+          stroke([[x-w*(1-f*.7),base-h*f],[x+w*(1-g2*.7),base-h*g2]],steel,.6*u,.85);
         }
         for(const f of [.35,.7])stroke([[x-w*1.6,base-h*f],[x+w*1.6,base-h*f]],steel,.8*u);
         if(drop)for(const [sg,f] of [[-1,.86],[1,.86],[-1,.72],[1,.72]])mark(x+sg*w*1.4,base-h*f,10*u,2.8*u,1.57,mix(milk,haze,.15));
@@ -1379,6 +1450,8 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
       plane([[hx-2*u,hy-8*u],[hx+17*u,hy-8*u],[hx+7.5*u,hy-15*u]],mix(milk,sun,.25));
     });
     if(night)glow(x0+span*.5,base0-L*.3,L*3,light,.18);
+    // Wild grass and flowers on our side of the hill frame the view.
+    flowers(W*.62,H+24,W*.42,150*u,240);
     focus.x=(x0+span*.5)/W;focus.y=(base0-L*.4)/H;
   }
   ({sierra:valley,costa:coast,pampa,jardin:garden,puerto:port,patagonia,quebrada,iguazu,pueblo})[place]();
@@ -1553,32 +1626,9 @@ function prepare(o, make) {
     list.forEach((e,j)=>{e[0]=(L.start+L.dur*Math.acos(1-2*(j+.5)/list.length)/PI)*pace;strokes.push(e)});
   });
   strokes.sort((a,b)=>a[0]-b[0]);
-  // Afterwards the painter keeps working: a brush wanders over the picture,
-  // loosens a touch, then works it back up with finer and finer brushes.
-  const loop=120,retouch=[],av=o.avoid;
-  for(let h=0;h<(o.small?1:2);h++){
-    const ph=[R()*6.3,R()*6.3,R()*6.3,R()*6.3];
-    for(let t=R()*.3;t<loop;t+=.16+R()*.14){
-      const X=.5+.47*sin(t*.061+ph[0])*cos(t*.017+ph[1]);
-      const Y=.44+.4*sin(t*.047+ph[2]+sin(t*.013+ph[3]));
-      if(av&&X>av[0]&&X<av[2]&&Y>av[1]&&Y<av[3])continue;
-      const li=R()<.4?3:4,L=layers[li],sp=L.sp*s,p=levelOf(sp);
-      const x=X*W+(R()-.5)*sp*3,y=Y*H+(R()-.5)*sp*3;
-      const len=L.l*s*(.75+R()*.5),wid=L.w*s*(.85+R()*.3),ang=angle(min(7,p+1),x,y,true)+(R()-.5)*.3;
-      let col=load(p,x,y,22);
-      if(R()<.2){const q=at(p,x+(R()-.5)*sp*2.5,y+(R()-.5)*sp*2.5);col=col.map((v,i)=>v*.6+q[i]*.4)}
-      retouch.push([t,x,y,len,wid,ang,bend(p,x,y,len,ang,true),R()*997,0,.72+R()*.2,...col]);
-      // Rework the footprint pass by pass, each finer brush a moment later.
-      const dir=[cos(ang),sin(ang)],nor=[-dir[1],dir[0]];
-      for(let fi=li+1,delay=1.1;fi<layers.length;fi++,delay+=.8){
-        const f=layers[fi].sp*s;
-        for(let a=-len*.6;a<=len*.6;a+=f)for(let b=-wid*.8;b<=wid*.8;b+=f){
-          const e=touch(fi,x+dir[0]*a+nor[0]*b+(R()-.5)*f,y+dir[1]*a+nor[1]*b+(R()-.5)*f);
-          if(e){e[0]=(t+delay+R()*.7)%loop;retouch.push(e)}
-        }
-      }
-    }
-  }
+  // Once finished the picture is not reworked: touches laid on a finished
+  // painting only looked like stray marks. It lives through its own paint moving.
+  const loop=120,retouch=[];
   retouch.sort((a,b)=>a[0]-b[0]);
   function pack(list){
     const buf=new ArrayBuffer(list.length*48),f=new Float32Array(buf),b=new Uint8ClampedArray(buf);
@@ -1703,14 +1753,6 @@ function prepare(o, make) {
     const sl=(40+R()*80)*s*(.35+depth),vx=(R()-.5)*8*s;
     if(!calm(x,y)||!along(x,y,vx*P,vy*P,2,sl*.6))continue;
     add(x,y,vx,vy,sl,(2+R()*3)*s*(.5+depth),(R()-.5)*.06,P,R(),.28+R()*.25,9,R());k++;
-  }
-  // Grass and leaves in the foreground bend in waves of wind.
-  const ground=scene.flow==='grass'?Math.max(.6,scene.windline+.08):.78;
-  for(let k=0,tries=0;k<90*n&&tries<3000;tries++){
-    const x=R()*W,y=(ground+R()*(1.02-ground))*H,c=at(2,x,min(H-1,y));
-    if(!(c[1]>c[2]+6&&c[1]>c[0]*.72)||(cls(x,y)!==4&&cls(x,y)!==3))continue;
-    const near=(y/H-ground)/(1-ground);
-    add(x,y,0,0,(22+R()*50)*s*(.5+near),(2+R()*2.5)*s*(.6+near),-PI/2+(R()-.5)*.6,5+R()*4,R(),.5+R()*.3,14,R(),1.3+R()*.8,0,.07+R()*.1);k++;
   }
   // Long rays turn slowly around the sun.
   if(scene.sun&&!misty&&!wet){

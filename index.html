@@ -6,12 +6,13 @@
 <meta name="theme-color" content="#f5ebd5">
 <title>Ignacio Osella · Desarrollador full-stack · Córdoba</title>
 <meta name="description" content="Portfolio de Ignacio Osella, desarrollador full-stack en Córdoba, Argentina. Angular, NestJS, Java y Spring Boot. Ocho paisajes pintados en vivo con código.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23477a99'/%3E%3Cstop offset='.56' stop-color='%2398bcc5'/%3E%3Cstop offset='1' stop-color='%23f4cb88'/%3E%3C/linearGradient%3E%3CclipPath id='c'%3E%3Crect x='11' y='9' width='42' height='42' rx='1'/%3E%3C/clipPath%3E%3C/defs%3E%3Cpath d='M5 2h6a3 3 0 0 0 6 0h6a3 3 0 0 0 6 0h6a3 3 0 0 0 6 0h6a3 3 0 0 0 6 0h6v5a3 3 0 0 0 0 6v5a3 3 0 0 0 0 6v5a3 3 0 0 0 0 6v5a3 3 0 0 0 0 6v5a3 3 0 0 0 0 6v5h-6a3 3 0 0 0-6 0h-6a3 3 0 0 0-6 0h-6a3 3 0 0 0-6 0h-6a3 3 0 0 0-6 0H5v-5a3 3 0 0 0 0-6v-5a3 3 0 0 0 0-6v-5a3 3 0 0 0 0-6v-5a3 3 0 0 0 0-6V2z' fill='%23f8f1dd' stroke='%23ad956d' stroke-width='1.5'/%3E%3Cg clip-path='url(%23c)'%3E%3Crect x='11' y='9' width='42' height='42' fill='url(%23s)'/%3E%3Ccircle cx='39' cy='20' r='8.8' fill='%23fde3a0' opacity='.45'/%3E%3Ccircle cx='39' cy='20' r='5.2' fill='%23fff0b8'/%3E%3Cpath d='M11 33Q19 23 28 28T44 26L53 31V51H11Z' fill='%234f6f85'/%3E%3Cpath d='M11 37Q22 29 33 36T53 33V51H11Z' fill='%23a84330'/%3E%3Cpath d='M11 39H53V51H11Z' fill='%23243446'/%3E%3Cpath d='M11 39Q21 34 31 39Z' fill='%23314b5c'/%3E%3Crect x='33' y='41.5' width='12' height='2' rx='1' fill='%23f5ca6e' opacity='.92'/%3E%3Crect x='35.5' y='45' width='8' height='1.7' rx='.85' fill='%23f5ca6e' opacity='.72'/%3E%3Crect x='37.5' y='48' width='4.5' height='1.4' rx='.7' fill='%23f5ca6e' opacity='.52'/%3E%3C/g%3E%3Crect x='21' y='54.2' width='22' height='2' rx='1' fill='%237c684d' opacity='.68'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}
 :root{
   --ink:#243446;--accent:#a03c2c;--rule:#91765555;--paper:#f8f1dd;
   --serif:Georgia,'Times New Roman',serif;
-  font:16px var(--serif);color:var(--ink);background:#e9dfc8;
+  font:16px var(--serif);color:var(--ink);background:#ece3cf;
 }
 body,h1,p{margin:0}
 body{overflow:hidden;overscroll-behavior:none}
@@ -22,7 +23,8 @@ button:hover,a:hover{color:var(--accent)}
 :focus-visible{outline:2px dashed var(--accent);outline-offset:2px}
 [hidden]{display:none!important}
 .folio{position:fixed;inset:0;container:folio / size;overflow:hidden}
-#paint{display:block;width:100%;height:100%;cursor:pointer;touch-action:manipulation}
+#paint{display:block;width:100%;height:100%;cursor:pointer;touch-action:manipulation;opacity:0;transition:opacity .25s ease}
+#paint.ready{opacity:1}
 .paper{
   background-color:var(--paper);background-image:var(--grain,none),linear-gradient(107deg,#a3671e13,transparent 21%,#fffefa40 58%,#a06c210d);
 }
@@ -127,7 +129,7 @@ h1 i{font-weight:normal}
 .menu.sheet .opts button{padding:0 14px;min-height:42px;font-size:16px;border:1px solid var(--rule);border-radius:3px 2px 3px 2px;background:#fffaf066}
 .menu.sheet .opts button[aria-checked=true]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
 .menu.sheet .opts button[aria-checked=true]::before{display:none}
-@media (prefers-reduced-motion:reduce){.menu,.menu.sheet{animation:none}}
+@media (prefers-reduced-motion:reduce){#paint,.menu,.menu.sheet{transition:none;animation:none}}
 @container folio (min-width:621px) and (max-width:760px){
   .folio .choices{gap:5px}
   .cycle{padding-inline:7px;font-size:14px}
@@ -1857,6 +1859,7 @@ function studio() {
 function easel(canvas) {
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false,premultipliedAlpha:false});
   if(!gl)return null;
+  gl.clearColor(.925,.89,.81,1);gl.clear(gl.COLOR_BUFFER_BIT);
   const noise=`float h1(float n){return fract(sin(n*12.9898)*43758.5453);}
 float n1(float x){float i=floor(x),f=fract(x);return mix(h1(i),h1(i+1.),f*f*(3.-2.*f));}`;
   const strokeVS=`#version 300 es
@@ -2197,7 +2200,7 @@ void main(){o=vec4(texture(u_tex,v_uv).rgb,1.);}`;
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
       gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,canvasTex,0);
-      gl.viewport(0,0,w,h);gl.clearColor(.913,.874,.784,1);gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.viewport(0,0,w,h);gl.clearColor(.925,.89,.81,1);gl.clear(gl.COLOR_BUFFER_BIT);
       return true;
     },
     master(image){
@@ -2274,6 +2277,7 @@ const compact=()=>paint.clientWidth<=700 || matchMedia('(pointer: coarse)').matc
 // once finished a lighter share of the same moving strokes keeps it alive.
 function flatEasel(canvas){
   const g=canvas.getContext('2d',{alpha:false});
+  g.fillStyle='#ece3cf';g.fillRect(0,0,canvas.width,canvas.height);
   const acc=document.createElement('canvas'),a=acc.getContext('2d',{alpha:false});
   let W=0,H=0,image=null,pattern=null,plan=null,look=null,field=[],live=[],wind=1,sun=[0,0];
   const bytes=new Map();
@@ -2383,7 +2387,7 @@ function flatEasel(canvas){
     size(w,h){
       if(w===W&&h===H)return false;
       W=canvas.width=acc.width=w;H=canvas.height=acc.height=h;
-      a.fillStyle='#e9dfc8';a.fillRect(0,0,w,h);
+      a.fillStyle='#ece3cf';a.fillRect(0,0,w,h);
       return true;
     },
     master(img){
@@ -2452,7 +2456,7 @@ function surface(){
   gpu=flatEasel(paint);
 }
 surface();
-paint.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;stop()});
+paint.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;paint.classList.remove('ready');stop()});
 paint.addEventListener('webglcontextrestored',()=>{lost=false;art=null;surface();render(true)});
 
 let worker,workURL,art=null,paused=false,raf=0,lastNow=0,lastDraw=0,shown=-1;
@@ -2548,6 +2552,7 @@ function commission(options,instant=false){
     else if(blank)gpu.prime(1);
     else art.clock=-.9;
     gpu.present(0,0,art.night);
+    paint.classList.add('ready');
     stop();wake();
   }
   const fallback=()=>display(prepare(options,sheet));

@@ -17,13 +17,12 @@ body,h1,p{margin:0}
 body{overflow:hidden;overscroll-behavior:none}
 a{color:#13506a;text-decoration:underline;text-decoration-color:#31597688;text-underline-offset:3px}
 button{background:none;border:none;padding:0;cursor:pointer;color:inherit;font:inherit}
-button,select,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 button:hover,a:hover{color:var(--accent)}
 :focus-visible{outline:2px dashed var(--accent);outline-offset:2px}
 [hidden]{display:none!important}
 .folio{position:fixed;inset:0;container:folio / size;overflow:hidden}
-#paint{display:block;width:100%;height:100%;cursor:crosshair}
-#brush{position:absolute;inset:0 auto auto 0;width:100%;height:100%;pointer-events:none;transform:translateZ(0)}
+#paint{display:block;width:100%;height:100%;cursor:pointer;touch-action:manipulation}
 .paper{
   background-color:var(--paper);background-image:var(--grain,none),linear-gradient(107deg,#a3671e13,transparent 21%,#fffefa40 58%,#a06c210d);
 }
@@ -80,60 +79,75 @@ h1 i{font-weight:normal}
 .tools .pause-btn{border-left:1px solid var(--rule);height:24px;margin-left:4px}
 .pause-btn svg{width:18px;display:block;fill:currentColor;margin:auto}
 .pause-btn[aria-pressed=false] .play,.pause-btn[aria-pressed=true] .pause{display:none}
-/* Each slip has two controls. The writing cycles, the arrow opens a native list. */
-.folio .tools, .folio .choices {
-  position: absolute; z-index: 7; bottom: max(14px, env(safe-area-inset-bottom));
-  display: flex; align-items: center;
+/* Each slip has two controls: the writing cycles, the chevron opens a paper menu. */
+.folio .tools,.folio .choices{position:absolute;z-index:7;bottom:max(14px,env(safe-area-inset-bottom));display:flex;align-items:center}
+.folio .tools{left:max(14px,env(safe-area-inset-left));padding-inline:5px;rotate:-.6deg}
+.folio .choices{right:max(14px,env(safe-area-inset-right));gap:8px}
+.folio .tools,.slip,.menu{border-radius:2px 3px 2px 1px;box-shadow:0 1px 2px #23190e57,2px 4px 10px #1f142745,inset 0 1px #ffffff8c}
+.slip{position:relative;display:flex;align-items:center;rotate:-1deg}
+.slip:nth-child(2){rotate:1.2deg}
+.slip:nth-child(3){rotate:-.3deg}
+.slip:nth-child(4){rotate:.5deg}
+.cycle,.folio #repaint-btn{color:var(--ink);font:italic 16px/1 var(--serif);height:38px;padding:0 10px 1px 12px}
+.cycle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.folio #repaint-btn{font:22px/1 var(--serif);padding:0 9px}
+.cycle:hover,.choose:hover,.choose[aria-expanded=true],.folio #repaint-btn:hover{color:var(--accent)}
+.choose{position:relative;display:grid;place-items:center;height:38px;width:30px;flex:none}
+.choose::before{content:"";position:absolute;inset:8px auto 8px 0;border-left:1px solid var(--rule)}
+.choose svg{width:12px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;transition:rotate .2s ease}
+.choose[aria-expanded=true] svg{rotate:180deg}
+.slip.summary{display:none}
+.choose.wide{display:flex;flex:1;min-width:0;width:auto;gap:8px;justify-content:space-between;padding:0 12px;font:italic 15px/1 var(--serif)}
+.choose.wide::before{display:none}
+.choose.wide span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.folio .paint-prog{
+  position:absolute;inset:auto 0 0;height:2px;background:var(--accent);opacity:.55;
+  transform-origin:left;transform:scaleX(0);pointer-events:none;transition:opacity .6s ease,transform .25s linear;
 }
-.folio .tools { left: max(14px, env(safe-area-inset-left)); padding-inline: 5px; rotate: -0.6deg; }
-.folio .choices { right: max(14px, env(safe-area-inset-right)); gap: 8px; }
-.folio .tools, .folio .slip {
-  border-radius: 2px 3px 2px 1px;
-  box-shadow: 0 1px 2px #23190e57, 2px 4px 10px #1f142745, inset 0 1px #ffffff8c;
+.folio .paint-prog.done{opacity:0}
+.folio .paint-prog.busy{transform:scaleX(1);animation:mixing 1.2s ease-in-out infinite}
+@keyframes mixing{50%{opacity:.08}}
+#scrim{position:fixed;inset:0;z-index:8}
+.menu{position:fixed;z-index:9;min-width:176px;max-width:calc(100vw - 16px);padding:13px 0 8px;rotate:-.5deg;animation:menu-in .18s cubic-bezier(.2,.8,.3,1)}
+@keyframes menu-in{from{opacity:0;translate:0 8px}}
+.menu-head{display:none}
+.group h2{margin:0 18px 6px}
+.opts{display:flex;flex-direction:column}
+.opts button{position:relative;text-align:left;font:italic 17px/1.2 var(--serif);padding:7px 26px 7px 32px;color:var(--ink)}
+.opts button:hover,.opts button:focus-visible{background:#a03c2c10;color:var(--accent);outline:none}
+.opts button[aria-checked=true]{color:var(--accent)}
+.opts button[aria-checked=true]::before{content:"";position:absolute;left:14px;top:50%;width:9px;height:8px;translate:0 -50%;rotate:-14deg;border-radius:55% 45% 60% 40%;background:currentColor;opacity:.85}
+.menu.sheet{left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));max-height:min(80dvh,560px);overflow:auto;overscroll-behavior:contain;padding:0 16px 16px;rotate:0deg;animation-name:sheet-in}
+@keyframes sheet-in{from{opacity:0;translate:0 36px}}
+.menu.sheet .menu-head{display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:1;margin:0 -16px;padding:4px 12px 2px 16px;background:inherit;border-bottom:1px solid var(--rule)}
+.menu-close{font:italic 17px var(--serif);color:var(--accent);min-height:44px;padding:0 6px}
+.menu.sheet .group{margin-top:14px}
+.menu.sheet .group h2{margin:0 0 8px}
+.menu.sheet .opts{flex-direction:row;flex-wrap:wrap;gap:7px}
+.menu.sheet .opts button{padding:0 14px;min-height:42px;font-size:16px;border:1px solid var(--rule);border-radius:3px 2px 3px 2px;background:#fffaf066}
+.menu.sheet .opts button[aria-checked=true]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.menu.sheet .opts button[aria-checked=true]::before{display:none}
+@media (prefers-reduced-motion:reduce){.menu,.menu.sheet{animation:none}}
+@container folio (min-width:621px) and (max-width:760px){
+  .folio .choices{gap:5px}
+  .cycle{padding-inline:7px;font-size:14px}
 }
-.folio .slip { position: relative; display: flex; align-items: center; rotate: -1deg; }
-.folio .slip:nth-child(2) { rotate: 1.2deg; }
-.folio .slip:last-child { rotate: 0.5deg; }
-.folio .cycle, .folio #repaint-btn {
-  cursor: pointer; background: none; border: 0; color: var(--ink);
-  font: italic 16px/1 var(--serif); height: 38px; padding: 0 10px 1px 12px;
-}
-.folio .cycle { flex: 1; min-width: 0; white-space: nowrap; }
-.folio #repaint-btn { font: 22px/1 var(--serif); padding: 0 9px; }
-.folio .cycle:hover, .folio #repaint-btn:hover { color: var(--accent); }
-.folio .choose { position: relative; height: 38px; width: 30px; flex: none; }
-.folio .choose::before { content: ""; position: absolute; inset: 8px auto 8px 0; border-left: 1px solid var(--rule); }
-.folio .choose::after {
-  content: ""; position: absolute; left: 50%; top: 43%; width: 6px; height: 6px;
-  border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translate(-50%,-50%) rotate(45deg);
-}
-.folio .choose:hover { color: var(--accent); }
-.folio .choose:focus-within { outline: 2px dashed var(--accent); outline-offset: -3px; }
-.folio .choose select { position: absolute; z-index: 1; inset: 0; cursor: pointer; opacity: 0; width: 100%; height: 100%; font-size: 16px; }
-.folio .paint-prog {
-  position: absolute; inset: auto 0 0; height: 2px; background: var(--accent); opacity: 0.55;
-  transform-origin: left; transform: scaleX(0); pointer-events: none; transition: opacity 0.6s ease;
-}
-.folio .paint-prog.done { opacity: 0; }
-@container folio (min-width: 621px) and (max-width: 760px) {
-  .folio .choices { gap: 5px; }
-  .folio .cycle { padding-inline: 7px; font-size: 14px; }
-}
-@container folio (max-width: 620px) {
-  .folio .tools, .folio .choices { bottom: max(9px, env(safe-area-inset-bottom)); display: grid; gap: 5px; }
-  .folio .tools { left: 9px; grid-template-columns: 1fr 1fr; padding: 0; gap: 0; }
-  .folio .tools .lang { grid-column: 1 / -1; border-bottom: 1px solid var(--rule); justify-content: center; }
-  .folio .tools .pause-btn { width: 38px; margin: 0; height: 42px; }
-  .folio .tools .pause-btn::before { display: none; }
-  .folio .tools .lang button { min-width: 36px; min-height: 42px; padding: 0 4px; }
-  .folio .tools #repaint-btn { height: 42px; padding: 0; }
-  .folio .tools:has(.pause-btn[hidden]) #repaint-btn { grid-column: 1 / -1; }
-  .folio .choices { right: 9px; left: 100px; grid-template-columns: 1fr 1.2fr; }
-  .folio .cycle { font-size: clamp(13px, 3.9cqw, 16px); padding-inline: 3px; height: 40px; }
-  .folio .choose { height: 40px; }
-  .folio .folio-stage { bottom: calc(94px + max(9px, env(safe-area-inset-bottom))); }
-  .folio .postcard { max-height: calc(100cqh - 127px - env(safe-area-inset-bottom)); grid-template-rows: minmax(0, 1fr); }
-  .folio .postcard .face { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+@container folio (max-width:620px){
+  .folio .tools,.folio .choices{bottom:max(9px,env(safe-area-inset-bottom));display:grid;gap:6px}
+  .folio .tools{left:9px;grid-template-columns:1fr 1fr;padding:0;gap:0}
+  .folio .tools .lang{grid-column:1/-1;border-bottom:1px solid var(--rule);justify-content:center}
+  .folio .tools .pause-btn{width:38px;margin:0;height:42px;border-left:0}
+  .folio .tools .lang button{min-width:36px;min-height:42px;padding:0 4px}
+  .folio .tools #repaint-btn{height:42px;padding:0}
+  .folio .tools:has(.pause-btn[hidden]) #repaint-btn{grid-column:1/-1}
+  .folio .choices{right:9px;left:100px}
+  .slip[data-key=season],.slip[data-key=weather],.slip[data-key=light]{display:none}
+  .slip.summary{display:flex;rotate:.6deg}
+  .cycle{font-size:16px;height:42px}
+  .choose{height:42px;width:42px}
+  .folio .folio-stage{bottom:calc(100px + max(9px,env(safe-area-inset-bottom)))}
+  .folio .postcard{max-height:calc(100cqh - 133px - env(safe-area-inset-bottom));grid-template-rows:minmax(0,1fr)}
+  .folio .postcard .face{min-height:0;overflow-y:auto;scrollbar-width:thin}
 }
 @container folio (max-width:720px){
   .address{padding-inline:17px}
@@ -144,7 +158,7 @@ h1 i{font-weight:normal}
 }
 @container folio (max-width:620px){
   .folio-stage{width:min(395px,91cqw)}
-  .postcard{display:block;min-height:0;height:min(388px,100cqh - 127px - env(safe-area-inset-bottom));padding:0}
+  .postcard{display:block;min-height:0;height:min(388px,100cqh - 133px - env(safe-area-inset-bottom));padding:0}
   .face{height:100%;border:0;padding:53px 23px 42px}
   .address{padding-top:117px;justify-content:start}
   .address li{padding-block:6px}
@@ -174,8 +188,7 @@ h1 i{font-weight:normal}
 @container folio (max-width:365px){
   .folio .choices{left:84px;gap:4px;right:6px}
   .folio .tools{left:5px}
-  .folio .choose{width:25px}
-  .folio .cycle{font-size:12px;padding:0}
+  .folio .cycle{font-size:15px;padding-inline:8px}
   .face{padding-inline:17px}
   .letter{font-size:15px}
 }
@@ -184,7 +197,6 @@ h1 i{font-weight:normal}
 <body>
 <main class="folio">
   <canvas id="paint" role="img" aria-label="Paisaje"></canvas>
-  <canvas id="brush" aria-hidden="true" hidden></canvas>
   <div class="folio-stage">
     <div id="card-wrap">
       <article class="postcard paper" aria-labelledby="intro-title">
@@ -232,6 +244,11 @@ h1 i{font-weight:normal}
     <button id="repaint-btn">↻</button>
   </div>
   <div id="choices" class="choices" role="group"><span class="paint-prog" id="paint-prog"></span></div>
+  <div id="scrim" hidden></div>
+  <div id="menu" class="menu paper" hidden>
+    <div class="menu-head"><span class="print" id="menu-title"></span><button type="button" class="menu-close" id="menu-close"></button></div>
+    <div id="menu-groups"></div>
+  </div>
 </main>
 <script>
 (()=>{
@@ -246,6 +263,8 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
   const rnd = (lo,hi) => lo+(hi-lo)*R(), pick = list => list[floor(R()*list.length)];
   const cap = v => Math.min(1,Math.max(0,v));
   const winter = season==='invierno', fall=season==='otono', spring=season==='primavera';
+  // Snow belongs to the mountains. Elsewhere winter only cools and dries the greens.
+  const snowy = winter && (place==='sierra'||place==='patagonia'), tropical = place==='iguazu';
   const fog = weather==='niebla', rain=weather==='lluvia', gold=weather==='dorado' && !night;
   const colours = new Map();
   function rgb(c) {
@@ -269,8 +288,11 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
   const key = night?'#5778ae':gold?'#f69054':'#efb24c';
   const haze = night?'#354976':fog?'#cfd7da':rain?'#8e9eb6':gold?'#ffb485':'#c0d4df';
   const local = c => night?mix(c,'#0b1c40',.68):rain?mix(c,'#394c66',.31):gold?mix(c,'#e86939',.09):c;
-  const green = (spring?['#102f39','#20564d','#548742','#a9b742','#efce64']:
-    winter?['#192b3b','#3b5161','#768585','#bcc3b6','#f1eee0']:
+  const green = (tropical?(winter?['#162a26','#2f4a35','#5b7040','#98995a','#d2c98c']:
+      fall?['#14281f','#2c4a2c','#5c7634','#a79a42','#e3c46a']:['#0e2622','#1d4630','#3a7438','#7ea43e','#cfd472']):
+    spring?['#102f39','#20564d','#548742','#a9b742','#efce64']:
+    snowy?['#192b3b','#3b5161','#768585','#bcc3b6','#f1eee0']:
+    winter?['#1a2c2e','#34503f','#667a4e','#a5a06c','#dcd3a6']:
     fall?['#331e35','#682f31','#ad4626','#e68329','#ffc553']:
     ['#182f33','#354e34','#848731','#d89835','#ffda78']).map(local);
   const petals = (spring?['#ff6862','#fcf0df','#f7b4cb','#ffcc30']:fall?['#bb3729','#ff9424','#ffeeab']:['#f14527','#ffd539','#fff2c9']).map(local);
@@ -278,7 +300,8 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
   const light = night?'#ffd481':sun;
   const shape = (x,y) => [x*W,y*H];
   const focus = {x:.5,y:.25};
-  let waterline=1.1, windline=.48, flow='grass';
+  let waterline=1.1, windline=.48, flow='grass', horizon=.45;
+  const falls=[];
   g.scale(canvas.width/W,canvas.height/H);
   function wash(y,bottom,stops) {
     const gr=g.createLinearGradient(0,y,0,bottom);
@@ -362,6 +385,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
   const apron = (ridge,bottom=H) => [...ridge,[ridge.at(-1)[0],bottom],[ridge[0][0],bottom]];
   const sunX=W*(place==='costa'||place==='pampa'?rnd(.16,.3):rnd(.61,.76));
   function sky(h,sy) {
+    horizon=h/H;
     const zenith=night?'#070e25':rain?'#354762':fog?'#8799a8':gold?'#373f79':winter?'#3d6c99':'#125aa0';
     const high=night?'#1a3262':rain?'#65758a':fog?'#b9c7c7':gold?'#c4717a':'#5fafe0';
     const low=night?'#73597e':rain?'#b4bbc6':gold?'#ffd187':'#ffefd0';
@@ -438,7 +462,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
         const [x,y]=ridge[i], [xx,yy]=ridge[i+1],dx=xx-x;
         const lit=cap(.42+(yy-y)/max(dx,1)*.29*Math.sign(sunX-x));
         const d=bottom-y;
-        const snow=cap((d/H-.097)*4.8)*(winter?.91:ice);
+        const snow=cap((d/H-.097)*4.8)*(snowy?.91:winter?min(.62,ice+.3):ice);
         const slant=((x/W-.5)*.65+.42*sin(x/(43*u)))*u;
         const face=cap(.45+.24*sin(x/(33*u))+.14*sin(x/(7*u))+.55*(lit-.5));
         const col=mix(mix(blue,purple,.3),flake,.21+.79*face);
@@ -503,7 +527,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
       const t=R(),s=pick([-1,1]),l=(.02+.2*t)*h*rnd(.4,1.1);
       const z=y-h+t*h*.89;
       mark(x+s*l*.44,z,l,h*.047,s*.42,mix(c,shade,R()*.57));
-      const pigment=mix(c,winter?milk:sun,R()*(winter?.9:.4));
+      const pigment=mix(c,snowy?milk:sun,R()*(snowy?.9:.4));
       mark(x+s*l*.78,z+l*.06,l*.56,h*.027,s*.34,pigment);
       if(h>145*u) for(let k=0;k<(h>245*u?6:3);k++){
         const t=R();
@@ -858,59 +882,209 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
     }
     flowers(0,H+26,W,119*u,340);focus.x=.82;focus.y=.51;
   }
+  // A rainforest crown built from a few lobes, lit from the sun's side.
+  function crown(x,y,r,cols,hz=0,bloom=null) {
+    const side=Math.sign(sunX-x)||1,lobes=r<12*u?1:2+floor(R()*3);
+    for(let l=0;l<lobes;l++){
+      const a=R()*tau,d=lobes>1?r*rnd(.22,.5):0,lr=r*(lobes>1?rnd(.5,.74):1);
+      const lx=x+cos(a)*d,ly=y+sin(a)*d*.6;
+      disc(lx,ly+lr*.12,lr*.84,mix(cols[0],haze,hz));
+      const n=lr<14*u?10:lr<30*u?18:28;
+      for(let i=0;i<n;i++){
+        const b=R()*tau,f=sqrt(R())*.95,dx=cos(b)*f,dy=sin(b)*f*.85;
+        const lit=cap(.5-dy*.6+dx*side*.32+rnd(-.2,.2));
+        let c=cols[min(4,1+floor(lit*3.3))];
+        if(bloom&&dy<.25&&R()<.55)c=mix(bloom,milk,R()*.35);
+        mark(lx+dx*lr,ly+dy*lr,lr*rnd(.25,.55),lr*rnd(.14,.3),b*.5+rnd(-.6,.6),mix(c,haze,hz),.95);
+      }
+    }
+  }
+  function palm(x,y,h,c,hz=0) {
+    const lean=rnd(-.1,.1)*h,tx=x+lean,ty=y-h;
+    stroke([[x,y],[x+lean*.35,y-h*.5],[tx,ty]],mix(local('#4e4036'),haze,hz),max(1.1,h*.022));
+    for(let i=0;i<10;i++){
+      const a=-PI/2+(i/9-.5)*2.9+rnd(-.12,.12),l=h*rnd(.24,.36),droop=l*rnd(.35,.6);
+      const pts=series(9,t=>[tx+cos(a)*l*t,ty+sin(a)*l*t+droop*t*t]);
+      stroke(pts,mix(c,haze,hz),max(.8,h*.007));
+      for(let j=2;j<pts.length;j++){
+        const [px,py]=pts[j],ll=l*.2*(1-j/12);
+        for(const sg of [-1,1])mark(px+sg*ll*.2,py+ll*.42,ll,max(.8,ll*.14),PI/2+sg*.5+cos(a)*.3,mix(c,haze,hz),.85);
+      }
+    }
+  }
+  // A pinnate frond that arches out of the corner and curls under its own weight.
+  function frond(x,y,l,a,c) {
+    let px=x,py=y,ang=a;
+    const curl=(cos(a)>0?1:-1)*rnd(.5,.9);
+    for(let j=1;j<=24;j++){
+      const t=j/24;ang+=curl*.05;
+      const nx=px+cos(ang)*l/24,ny=py+sin(ang)*l/24;
+      stroke([[px,py],[nx,ny]],mix(c,sun,.18),max(.8*u,l*.011*(1-t)));
+      const ll=l*.27*sin(PI*min(1,.1+t))*(1-t*.35);
+      for(const sg of [-1,1]){
+        const la=ang+sg*(1.05-.45*t);
+        mark(nx+cos(la)*ll*.48,ny+sin(la)*ll*.48+ll*.1,ll,max(1.6*u,ll*.17),la+.12*sg,mix(c,R()<.3?sun:shade,R()*.3),.95);
+      }
+      px=nx;py=ny;
+    }
+  }
+  function leaf(x,y,l,a,c) {
+    const w=l*rnd(.26,.36),dx=cos(a),dy=sin(a),nx=-dy,ny=dx,sag=l*.14;
+    const spine=t=>[x+dx*l*t,y+dy*l*t+sag*t*t];
+    const half=t=>w*pow(sin(PI*t),.75)*(1-t*.25);
+    const side=sg=>series(14,t=>{const [px,py]=spine(t),h=half(t)*sg;return [px+nx*h,py+ny*h]});
+    plane([...side(1),...side(-1).reverse()],c);
+    for(let j=1;j<10;j++){
+      const t=j/10,[px,py]=spine(t),h=half(t);
+      for(const sg of [-1,1])stroke([[px,py],[px+(nx*sg*.9+dx*.45)*h,py+(ny*sg*.9+dy*.45)*h]],mix(c,shade,.45),.9*u,.55);
+      mark(px+nx*h*.45,py+ny*h*.45,h*.8,h*.22,a+.5,mix(c,sun,.35),.35);
+    }
+    stroke(series(12,spine),mix(c,sun,.45),1.5*u,.8);
+  }
+  // Iguazú: a tea-coloured river breaks over two tiers of basalt. Each fall has
+  // its own brink; the forest stands on the rock between them and behind.
   function iguazu() {
-    sky(360,109);
-    const lip=t=>238+82*sin(t*4.1)+19*sin(t*12+phase)+9*sin(t*54);
-    for(let i=0;i<62;i++){
-      const x=R();bush(x*W,lip(x)-rnd(4,66)*u,rnd(32,91)*u);
+    const lipY=portrait?236:282, ledgeY=lipY+(portrait?96:126), riverY=ledgeY+(portrait?116:142);
+    sky(lipY-30,portrait?86:96);
+    const jungle=green, bloom=spring?local('#e27aa6'):winter?local('#f2c64a'):null;
+    const tea=local('#a48a5c'), foam=mix(milk,haze,.12), rock=local('#2e2a29'), rockLit=local('#62503f');
+    // The plateau forest keeps its distance; the river opens in front of it.
+    const tree=t=>lipY-(portrait?40:52)*u-13*u*sin(t*9+phase)-8*u*sin(t*23+phase*2);
+    plane(apron(series(48,t=>[t*W,tree(t)]),lipY),mix(jungle[1],haze,.6));
+    for(let i=0;i<W/(6*u);i++){const t=R();crown(t*W,tree(t)+rnd(0,22)*u,rnd(7,17)*u,jungle,.55,R()<.15?bloom:null)}
+    for(let i=0;i<3;i++){const t=R();palm(t*W,tree(t)+14*u,rnd(60,96)*u,jungle[1],.5)}
+    // Spray from the Devil's Throat rises above the trees.
+    const throat=W*(portrait?.55:rnd(.4,.6));
+    for(let i=0;i<420;i++){
+      const f=R()**.8,y=lipY-6-f*210*u,spread=(26+f*130)*u;
+      mark(throat+rnd(-1,1)*spread+f*f*60*u,y,rnd(24,80)*u,rnd(9,30)*u,rnd(-.5,.5),mix(milk,haze,R()*.45),(1-f)*rnd(.08,.34));
     }
-    sea(564,local('#357e77'),local('#153948'));flow='falls';
-    const shelf=edge(series(80,t=>[W*t,lip(t)]),6*u,2);
-    plane(apron(shelf,567),local('#26363f'));
-    for(const [x,y] of shelf) {
-      const rock=mix(local('#653d33'),green[0],R());
-      for(let i=0;i<32;i++){
-        const d=R()*(563-y);
-        mark(x,y+d,rnd(9,88)*u,rnd(3,18)*u,rnd(1.49,1.8),mix(rock,pick([shade,sun,green[1]]),R()*.29));
+    // A sliver of the upper river, flat and calm until it reaches the brink.
+    const top=lipY-16*u;
+    wash(top,lipY+2,[mix(tea,haze,.45),mix(tea,milk,.15)]);
+    for(let i=0;i<W/(1.6*u);i++)
+      mark(R()*W,rnd(top,lipY),rnd(10,46)*u,rnd(1,2.6)*u,rnd(-.03,.03),mix(tea,pick([milk,haze,shade]),R()*.45),.7);
+    // The basalt wall behind both tiers.
+    plane([[0,lipY],[W,lipY],[W,riverY+4],[0,riverY+4]],rock);
+    for(let i=0;i<W*(riverY-lipY)/(70*u*u);i++)
+      mark(R()*W,rnd(lipY,riverY),rnd(8,40)*u,rnd(2,8)*u,1.57+rnd(-.25,.25),mix(rock,pick([rockLit,shade,jungle[1],jungle[0]]),R()*.6),.85);
+    const lipAt=(x,base)=>base+3.5*u*sin(x/(37*u)+phase)+2*u*sin(x/(11*u));
+    // Falls come in irregular runs: broad curtains, narrow threads and green
+    // promontories of different widths between them.
+    function tier(least,most,gap){
+      const list=[];
+      for(let x=-rnd(0,50)*u;x<W;){
+        x+=rnd(gap*.3,gap)*u*(R()<.22?2.6:1);
+        const wide=R()<.3,w=(wide?rnd(most*.8,most*1.5):rnd(least,most))*u;
+        if(x<W)list.push([x,min(W+30*u,x+w),!wide&&R()<.25,rnd(-12,3)*u]);
+        x+=w;
+        // A thin thread sometimes runs right beside a big curtain.
+        if(R()<.3){x+=rnd(6,14)*u;const t=rnd(8,22)*u;if(x<W)list.push([x,x+t,true,rnd(-6,4)*u]);x+=t}
+      }
+      return list;
+    }
+    const between=list=>{
+      const out=[];let last=-60*u;
+      for(const [x0,x1] of list){out.push([last,x0]);last=x1}
+      out.push([last,W+60*u]);return out;
+    };
+    const spray=[mix(milk,shade,.3),mix(milk,haze,.35),mix(milk,haze,.18),milk,mix(milk,sun,.3)];
+    function curtain([x0,x1,veil,lift],y0,y1){
+      const w=x1-x0,h=y1-y0-lift,body=veil?.6:1,top=x=>lipAt(x,y0)+lift;
+      // Ragged sides that flare a little as the water falls and frays.
+      const flare=min(14*u,w*.08),side=(x,d)=>edge([[x,top(x)+2],[x+d*flare*.4,y0+lift+h*.5],[x+d*flare,y1]],3*u,3);
+      const sheet=[...series(14,t=>[x0+w*t,top(x0+w*t)]),...side(x1,1),...side(x0,-1).reverse()];
+      plane(sheet,mix(foam,tea,.28),body*.92);
+      const lit=sunX>(x0+x1)/2?1:-1,ph=R()*tau,ribs=rnd(1.2,3.4);
+      cut(sheet,()=>{
+        // Broad ribs of light and shade give the curtain its roundness.
+        for(let i=0;i<w/(4*u);i++){
+          const f=R(),k=cap(.45+.38*sin(f*PI*ribs+ph)-lit*(f-.5)*.5);
+          mark(x0+f*w,y0+lift+h*.52,h*1.08,rnd(4,12)*u,1.571,mix(milk,mix(tea,shade,.55),k*.62),.42*body);
+        }
+        for(let i=0;i<w*h/(24*u*u);i++){
+          const x=x0+R()*w,f=R(),y=top(x)+f*h;
+          const col=f<.1?mix(tea,milk,.3+R()*.4):pick([milk,milk,foam,local('#b9d6d4'),mix(milk,shade,.32)]);
+          mark(x,y,rnd(14,70)*u*(.6+f),rnd(1,4)*u,1.571+rnd(-.025,.025),mix(col,tea,(1-f)*R()*.3),rnd(.45,.95)*body);
+        }
+      });
+      // The water rounds the brink in a bright band before it drops.
+      for(let x=x0;x<x1;x+=rnd(3,7)*u)mark(x,top(x)+1.5*u,rnd(7,16)*u,rnd(2,4)*u,rnd(-.07,.07),mix(milk,sun,.35),.9);
+      stroke(series(16,t=>[x0+w*t,top(x0+w*t)-1.2*u]),mix(tea,shade,.45),1.4*u,.85);
+      // Billows of spray where it lands.
+      for(let x=x0+rnd(0,10)*u;x<x1;x+=rnd(10,24)*u){
+        const r=min(rnd(9,22)*u,w*.6+4*u);
+        crown(x,y1-r*.25,r,spray,0);
+      }
+      glow((x0+x1)/2,y1,max(w*.7,40*u),milk,veil?.18:.34);
+      falls.push([x0/W,x1/W,(y0+lift)/H,y1/H]);
+    }
+    // Basalt between the falls: forest on the crest, vines and ferns on the face.
+    function promontory(a,b,y0,y1,crest){
+      const gap=b-a;
+      const lit=sunX>(a+b)/2?1:-1;
+      for(let i=0;i<gap*(y1-y0)/(40*u*u);i++){
+        const f=R(),k=cap(.5+lit*(f-.5)*.9+rnd(-.25,.25));
+        mark(a+f*gap,rnd(y0,y1),rnd(10,40)*u,rnd(2,6)*u,1.57+rnd(-.15,.15),mix(mix(rock,shade,.4),rockLit,k),.8);
+      }
+      for(let i=0;i<gap/(2.5*u);i++){
+        const l=rnd(.1,.8)*(y1-y0);
+        mark(rnd(a,b),y0+l*.5,l,rnd(1.5,4.5)*u,1.571+rnd(-.06,.06),mix(jungle[1],jungle[0],R()),rnd(.5,.85));
+      }
+      for(let i=0;i<gap*(y1-y0)/(650*u*u);i++)crown(rnd(a,b),y0+(y1-y0)*rnd(.15,.95),rnd(5,13)*u,jungle);
+      for(let x=a-3*u;x<b+3*u;x+=rnd(8,16)*u){
+        const r=rnd(10,min(30,gap/u*.4+12))*u*crest;
+        crown(x,y0-r*.25+rnd(0,6)*u,r,jungle,0,R()<.1?bloom:null);
       }
     }
-    for(let j=0;j<21;j++){
-      const t=j/20,w=j%4===1?.012:rnd(.023,.037),deep=R();
-      for(let k=0;k<130;k++){
-        const v=t+rnd(-1,1)*w,x=W*v,y=lip(v)+sin(v*252)*4*u;
-        const drift=sin(v*63)*8*u,d=580-y;
-        const c=mix(local('#43868a'),milk,cap(.86-.5*deep+.23*sin(v*195)+rnd(-.21,.43)));
-        mark(x+drift*.5,y+d*.5,d*1.035,rnd(3,17)*u,1.571-drift/d,c,.79);
-        const h=R();
-        mark(x+drift*h,y+h*d,rnd(17,117)*u,rnd(.8,5)*u,1.57-drift/d,mix(c,milk,R()),.89);
-        mark(x,y,rnd(3,33)*u,rnd(2,10)*u,.05,milk,.57);
+    const upper=tier(40,180,70), lower=tier(50,210,90);
+    const ledge=edge(series(30,t=>[t*W,ledgeY+4*sin(t*13+phase)]),3*u,2);
+    plane([...ledge,[W,ledgeY+12*u],[0,ledgeY+12*u]],mix(rock,rockLit,.35));
+    for(const c of upper)curtain(c,lipY,ledgeY);
+    for(const c of lower)curtain(c,ledgeY+8,riverY);
+    for(const [a,b] of between(lower))promontory(a,b,ledgeY+12,riverY-4,.55);
+    for(const [a,b] of between(upper))promontory(a,b,lipY+4,ledgeY,1);
+    sea(riverY,mix(local('#5f7454'),tea,.3),local('#1b3438'));flow='falls';
+    // Churning water and spray where the lower tier lands.
+    for(let i=0;i<W/(1.1*u);i++){
+      const f=R()**2;
+      mark(R()*W,riverY+f*90*u+rnd(-6,6),rnd(14,60)*u*(1+f),rnd(3,10)*u,rnd(-.08,.08),mix(foam,tea,f*.5),(1-f)*rnd(.4,.9));
+    }
+    for(const [x0,x1] of lower){
+      for(let x=x0;x<x1;x+=rnd(14,30)*u)crown(x,riverY+rnd(-4,10)*u,rnd(14,30)*u,spray,0);
+      for(let i=0;i<(x1-x0)/(3*u);i++){
+        const f=R();
+        mark(rnd(x0,x1),riverY+f*140*u,rnd(10,50)*u,rnd(1,3)*u,1.571,mix(milk,tea,.3),.3*(1-f));
       }
     }
-    // Stray rivulets split around the rock and catch the light in the mist.
-    for(let j=0;j<2300;j++){
-      const x=R()*W,y=lip(x/W),f=R(),z=y+(566-y)*f;
-      const angle=1.57+sin(x/W*38)*f*.17;
-      const c=pick([milk,local('#74bacc'),sun]);
-      mark(x,z,rnd(4,80)*u,rnd(1,9)*u,angle,c,rnd(.12,.49));
-      if(f>.58)mark(x,z,rnd(4,32)*u,rnd(1,8)*u,0,milk,.29);
+    for(let i=0;i<W/(40*u);i++)glow(R()*W,riverY-rnd(0,30)*u,rnd(50,130)*u,milk,.24);
+    if(!night&&!rain&&!fog){
+      // Sunlight caught in the spray.
+      const cx=W*(portrait?.5:sunX<W/2?.7:.3),cy=riverY+(portrait?120:170)*u,r=min(W*.34,330*u);
+      ['#e1574a','#ee9a46','#f2dc72','#8dc58a','#6a9fd6','#8a76c2'].forEach((b,k)=>{
+        for(let i=0;i<160;i++){
+          const f=R(),a=PI*(1.08+.42*f),rr=r-k*5*u;
+          mark(cx+cos(a)*rr,cy+sin(a)*rr,rnd(10,22)*u,5.5*u,a+PI/2,local(b),.1*sin(f*PI)*(gold?1.3:1));
+        }
+      });
     }
-    for(let i=0;i<1700;i++){
-      const x=R()*W,y=568+rnd(-1,1)*rnd(10,124);
-      mark(x,y,rnd(6,82)*u,rnd(2,21)*u,rnd(-.18,.18),pick([milk,haze]),rnd(.09,.47));
+    // Swifts nest behind the water.
+    for(let i=0;i<14;i++){
+      const x=R()*W,y=rnd(lipY+10,riverY-20),r=rnd(3,7)*u;
+      mark(x-r*.4,y,r,r*.22,.3,shade,.8);mark(x+r*.4,y,r,r*.2,-.4,shade,.8);
     }
-    for(let i=0;i<14;i++)glow(R()*W,530,rnd(81,183)*u,milk,.38);
-    for(const s of [0,1]) {
-      for(let i=0;i<13;i++)bush(abs(s-R()*.08)*W,rnd(506,963),rnd(80,158)*u);
-      for(let i=0;i<42;i++){
-        const x=abs(s-R()*.2)*W,y=rnd(680,950),a=rnd(-2.6,-.45);
-        const l=rnd(48,168)*u;
-        const c=mix(green[0],green[3],R()*.73);
-        mark(x,y,l,l*.27,a,c);
-        for(let j=-6;j<7;j++)mark(x+l*j*.065*cos(a),y+l*j*.065*sin(a),l*.24,1.8*u,a+.75,mix(c,sun,.24),.84);
-        mark(x,y,l*1.02,1.69*u,a,sun,.73);
+    // The near forest frames the view from both edges.
+    for(const s of [0,1]){
+      const X=t=>abs(s-t)*W,dir=s?-1:1,deep=jungle.map(c=>mix(c,dark,.25));
+      for(let i=0;i<18;i++){
+        const y=rnd(lipY-30,H),r=rnd(28,70)*u;
+        crown(X(rnd(-.03,.04))+dir*r*rnd(-.2,.5),y,r,deep,0,R()<.12?bloom:null);
       }
+      for(let i=0;i<3;i++)frond(X(rnd(.05,.15)),H+20,rnd(160,260)*u,-PI/2+dir*rnd(.1,.5),mix(jungle[0],jungle[2],R()));
+      for(let i=0;i<5;i++)leaf(X(rnd(0,.12)),rnd(720,920),rnd(110,190)*u,-PI/2+dir*rnd(.4,1.2),mix(jungle[1],jungle[3],R()*.6));
+      for(let i=0;i<4;i++)frond(X(rnd(0,.04)),H+rnd(0,30),rnd(240,380)*u,-PI/2+dir*rnd(.35,.9),mix(jungle[1],jungle[2],R()));
     }
-    focus.x=.4;focus.y=.459;
+    focus.x=portrait?.5:.33;focus.y=(lipY+60)/H;
   }
   ({sierra:valley,costa:coast,pampa,jardin:garden,puerto:port,patagonia,quebrada,iguazu})[place]();
   if(!rain && !night && place!=='jardin') {
@@ -948,119 +1122,518 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
     }
   }
   g.putImageData(image,0,0);
-  return {focus,waterline,flow,windline};
+  return {focus,waterline,flow,windline,horizon,falls,snowy};
 }
 
-// The worker makes one immutable painting and two studies. Only the final canvas is displayed.
-function prepare(options, make) {
-  const {width,height}=options;
-  const master=make(width,height);
-  const scene=compose(master,options);
-  function reduce(scale) {
-    const sheet=make(Math.max(1,Math.round(width/scale)),Math.max(1,Math.round(height/scale)));
-    const brush=sheet.getContext('2d',{alpha:false,willReadFrequently:true});
-    brush.imageSmoothingQuality='medium';
-    brush.drawImage(master,0,0,sheet.width,sheet.height);
-    return sheet;
+// The worker paints the finished picture once, then plans how to repaint it in
+// front of the viewer: broad washes first, then ever finer brushes, and finally
+// small strokes that carry the finished picture itself. It also plans the slow
+// retouching that goes on afterwards and the moving water, rain and snow.
+function prepare(o, make) {
+  const {width:W,height:H}=o;
+  const master=make(W,H);
+  const scene=compose(master,o);
+  if(o.still)return {scene,master,plan:null};
+  const s=Math.sqrt(W*H/1e6),{sin,cos,atan2,abs,min,max,PI}=Math;
+  let state=(Math.imul(o.seed|0,2654435761)>>>0)||7;
+  const R=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
+  // A pyramid of halvings stands in for the blurred references of each brush size.
+  const lv=[null];
+  for(let p=1,src=master,w=W,h=H;p<=7;p++){
+    w=max(2,Math.round(w/2));h=max(2,Math.round(h/2));
+    const c=make(w,h),g=c.getContext('2d',{willReadFrequently:true});
+    g.imageSmoothingQuality='high';g.drawImage(src,0,0,w,h);
+    lv[p]={w,h,d:g.getImageData(0,0,w,h).data,k:w/W,kh:h/H};
+    src=c;
   }
-  const study=reduce(Math.max(2.4,Math.sqrt(width*height/126000)));
-  const colors=study.getContext('2d').getImageData(0,0,study.width,study.height);
-  if(options.still)return {scene,colors,layers:[master]};
-  const wash=reduce(Math.max(9,Math.sqrt(width*height/6100)));
-  // A block-in has flat loads of pigment. Sample each one from the motif
-  // rather than enlarging a blurred preview over the whole paper.
-  const block=make(study.width,study.height),brush=block.getContext('2d',{alpha:false});
-  brush.drawImage(wash,0,0,block.width,block.height);
-  let state=options.seed;
-  const rand=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
-  for(let j=0;j<2200;j++){
-    const x=rand()*block.width,y=rand()*block.height,i=4*((y|0)*block.width+(x|0));
-    const l=rand()*18+5,r=rand()*4+1,dy=y>block.height*scene.waterline?0:l*(.41*Math.sin(x/48+y/34)-.18);
-    const v=colors.data;
-    brush.fillStyle='rgba('+v[i]+','+v[i+1]+','+v[i+2]+',.67)';
-    brush.beginPath();
-    brush.moveTo(x-l,y-dy-r*.58);brush.lineTo(x+l,y+dy-r);
-    brush.lineTo(x+l*.65,y+dy+r);brush.lineTo(x-l*1.08,y-dy+r*.48);brush.fill();
+  const px=[0,0,0];
+  function at(p,x,y,out=px){
+    const L=lv[p],d=L.d;
+    const fx=min(L.w-1.001,max(0,x*L.k-.5)),fy=min(L.h-1.001,max(0,y*L.kh-.5));
+    const ix=fx|0,iy=fy|0,ax=fx-ix,ay=fy-iy,i=4*(iy*L.w+ix),j=i+4*L.w;
+    for(let c=0;c<3;c++){
+      const a=d[i+c]+(d[i+4+c]-d[i+c])*ax,b=d[j+c]+(d[j+4+c]-d[j+c])*ax;
+      out[c]=a+(b-a)*ay;
+    }
+    return out;
   }
-  return {scene,colors,layers:[block,study,master]};
+  const lum=(p,x,y)=>{const c=at(p,x,y);return c[0]*.3+c[1]*.59+c[2]*.11};
+  const falls=scene.falls.map(([a,b,c,d])=>[a*W,b*W,c*H,d*H]);
+  const inFalls=(x,y)=>falls.some(f=>x>=f[0]&&x<=f[1]&&y>=f[2]&&y<=f[3]);
+  const sky=scene.horizon*H,water=scene.waterline*H,wind=scene.windline*H;
+  // Where the picture has no edge to follow, the hand falls back on the motif.
+  function rest(x,y,fine){
+    const X=x/W,Y=y/H;
+    if(falls.length&&inFalls(x,y))return PI/2;
+    if(y>water)return .03*sin(X*11+Y*40);
+    if(scene.flow==='grass'&&y>wind)return fine?-1.25+.35*sin(X*13+Y*7):.08*sin(X*6+Y*3);
+    if(y<sky)return -.2+.24*sin(X*4.3+Y*6.1);
+    return -.12+.42*sin(X*5.1+Y*3.7);
+  }
+  function angle(p,x,y,fine){
+    const d=1/lv[p].k;
+    const gx=(lum(p,x+d,y)-lum(p,x-d,y))*.5,gy=(lum(p,x,y+d)-lum(p,x,y-d))*.5;
+    const k=min(1,max(0,(Math.hypot(gx,gy)-2.5)/12));
+    const r=2*rest(x,y,fine),e=2*atan2(gy,gx)+PI;
+    return atan2(sin(r)*(1-k)+sin(e)*k,cos(r)*(1-k)+cos(e)*k)/2;
+  }
+  // Low frequency noise groups the strokes into patches, like a hand working an area.
+  const lattice=new Float32Array(4096);
+  for(let i=0;i<4096;i++)lattice[i]=R();
+  function noise(x,y){
+    const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy,sx=fx*fx*(3-2*fx),sy=fy*fy*(3-2*fy);
+    const v=(a,b)=>lattice[((a&63)<<6)|(b&63)];
+    const top=v(ix,iy)+(v(ix+1,iy)-v(ix,iy))*sx,bot=v(ix,iy+1)+(v(ix+1,iy+1)-v(ix,iy+1))*sx;
+    return top+(bot-top)*sy;
+  }
+  // sp: spacing, w/l: brush, a: opacity, keep: share of strokes in flat areas,
+  // lo/hi: how much detail a brush must find to be used, fid: carries the final picture.
+  const pace=o.pace||1;
+  const layers=[
+    {sp:64,w:118,l:240,a:.5,keep:1,start:0,dur:2.6,ord:[.8,.2,.08]},
+    {sp:25,w:40,l:92,a:.92,keep:1,start:1.6,dur:5.4,ord:[.55,.35,.15]},
+    {sp:14.5,w:23,l:54,a:.9,keep:.6,lo:5,hi:26,start:6.2,dur:5.8,ord:[.35,.5,.2]},
+    {sp:8.4,w:13,l:31,a:.88,keep:.4,lo:7,hi:32,start:10.9,dur:6.3,ord:[.22,.55,.25]},
+    {sp:4.9,w:7.6,l:18,a:.86,keep:.25,lo:9,hi:38,start:16,dur:6.8,ord:[.15,.55,.3]},
+    {sp:3.4,w:5,l:12.5,a:.96,keep:1,fid:1,start:21.6,dur:8.8,ord:[.1,.5,.4]}
+  ];
+  const levelOf=sp=>min(7,max(1,Math.round(Math.log2(sp*.8))));
+  function load(p,x,y,spread){
+    const c=at(p,x,y,[0,0,0]),j=(R()-.5)*spread;
+    return [c[0]+j+(R()-.5)*spread*.6,c[1]+j+(R()-.5)*spread*.6,c[2]+j+(R()-.5)*spread*.6];
+  }
+  function bend(p,x,y,len,ang,fine){
+    const dx=cos(ang)*len*.4,dy=sin(ang)*len*.4;
+    let d=angle(p,x+dx,y+dy,fine)-angle(p,x-dx,y-dy,fine);
+    while(d>PI/2)d-=PI;
+    while(d<-PI/2)d+=PI;
+    return max(-.35,min(.35,d))*len*.25;
+  }
+  const strokes=[];
+  if(!o.instant)layers.forEach((L,li)=>{
+    const sp=L.sp*s,p=levelOf(sp),fine=li>=3,list=[],off=R()*40;
+    const nx=Math.ceil(W/sp)+1,ny=Math.ceil(H/sp)+1;
+    for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+      const x=(i-.5+R())*sp,y=(j-.5+R())*sp;
+      let col=[0,0,0];
+      if(!L.fid){
+        col=load(p,x,y,7);
+        if(L.keep<1){
+          const q=at(min(7,p+1),x,y);
+          const D=abs(col[0]-q[0])+abs(col[1]-q[1])+abs(col[2]-q[2]);
+          if(R()>L.keep+(1-L.keep)*min(1,max(0,(D-L.lo)/(L.hi-L.lo))))continue;
+        }
+      }
+      const len=L.l*s*(.7+R()*.6),wid=L.w*s*(.8+R()*.4);
+      const ang=angle(p,x,y,fine)+(R()-.5)*.22;
+      const key=y/H*L.ord[0]+noise(x/W*3+off,y/H*3+off)*L.ord[1]+R()*L.ord[2];
+      list.push([key,x,y,len,wid,ang,L.fid?0:bend(p,x,y,len,ang,fine),R()*997,L.fid?1:0,L.a*(.86+R()*.14),...col]);
+    }
+    list.sort((a,b)=>a[0]-b[0]);
+    // Slow in, slow out: the hand speeds up in the middle of each pass.
+    list.forEach((e,j)=>{e[0]=(L.start+L.dur*Math.acos(1-2*(j+.5)/list.length)/PI)*pace;strokes.push(e)});
+  });
+  strokes.sort((a,b)=>a[0]-b[0]);
+  // Afterwards the painter keeps working: a brush wanders over the picture,
+  // loosens a few touches and a moment later brings the detail back.
+  const loop=210,retouch=[],av=o.avoid;
+  for(let h=0;h<(o.small?1:2);h++){
+    const ph=[R()*6.3,R()*6.3,R()*6.3,R()*6.3];
+    for(let t=R()*.3;t<loop;t+=.11+R()*.09){
+      const X=.5+.47*sin(t*.061+ph[0])*cos(t*.017+ph[1]);
+      const Y=.44+.4*sin(t*.047+ph[2]+sin(t*.013+ph[3]));
+      if(av&&X>av[0]&&X<av[2]&&Y>av[1]&&Y<av[3])continue;
+      const L=layers[R()<.62?3:4],sp=L.sp*s,p=levelOf(sp);
+      for(let k=R()<.5?1:2;k>0;k--){
+        const x=X*W+(R()-.5)*sp*3,y=Y*H+(R()-.5)*sp*3;
+        const len=L.l*s*(.75+R()*.5),wid=L.w*s*(.85+R()*.3),ang=angle(p,x,y,true)+(R()-.5)*.3;
+        let col=load(p,x,y,22);
+        if(R()<.2){const q=at(p,x+(R()-.5)*sp*2.5,y+(R()-.5)*sp*2.5);col=col.map((v,i)=>v*.6+q[i]*.4)}
+        const b=bend(p,x,y,len,ang,true),seed=R()*997,tt=t+R()*.08;
+        retouch.push([tt,x,y,len,wid,ang,b,seed,0,.72+R()*.2,...col]);
+        retouch.push([(tt+1.5+R()*1.5)%loop,x,y,len*1.3,wid*1.5,ang,b,seed,2,1,0,0,0]);
+      }
+    }
+  }
+  retouch.sort((a,b)=>a[0]-b[0]);
+  function pack(list){
+    const buf=new ArrayBuffer(list.length*48),f=new Float32Array(buf),b=new Uint8ClampedArray(buf);
+    list.forEach((e,i)=>{
+      const k=i*12;
+      for(let j=0;j<9;j++)f[k+j]=e[j+1];
+      f[k+9]=e[0];
+      b[k*4+40]=e[10];b[k*4+41]=e[11];b[k*4+42]=e[12];b[k*4+43]=255;
+    });
+    return {buf:f,n:list.length};
+  }
+  // Moving water, spray, wind, rain and snow. They are animated on the GPU and
+  // never touch the painting itself: x,y,vx,vy, len,wid,angle,period, phase,alpha,kind,seed.
+  const live=[],n=o.small?.6:1,add=(...a)=>live.push(a);
+  function calm(x,y){
+    if(x<2||y<2||x>W-2||y>H-2)return false;
+    const p=3,d=1/lv[p].k,c=at(p,x,y,[0,0,0]);
+    let D=0;
+    for(const [dx,dy] of [[d,0],[-d,0],[0,d],[0,-d]]){
+      const q=at(p,x+dx,y+dy);
+      D+=abs(q[0]-c[0])+abs(q[1]-c[1])+abs(q[2]-c[2]);
+    }
+    return D<95;
+  }
+  if(scene.waterline<.98)for(let k=0,tries=0;k<250*n&&tries<4000;tries++){
+    const y=(scene.waterline+.008+R()*(.99-scene.waterline))*H,x=R()*W,P=2.4+R()*3,vx=(R()-.5)*16*s;
+    if(inFalls(x,y)||!calm(x,y)||!calm(x+vx*P,y))continue;
+    const depth=(y-water)/(H-water);
+    add(x,y,vx,0,(9+R()*26)*s*(.45+depth),(1.2+R()*1.7)*s*(.6+depth*.7),(R()-.5)*.08,P,R(),.4+R()*.4,0,R());k++;
+  }
+  for(const [x0,x1,y0,y1] of falls){
+    for(let k=0;k<(x1-x0)*(y1-y0)/(650*s*s)*n;k++){
+      const x=x0+(x1-x0)*(.04+.92*R()),y=y0+(y1-y0)*R()*.82,vy=(80+R()*160)*s,P=min(.6+R()*1.5,(y1-y)/vy);
+      if(P>.3)add(x,y,0,vy,(18+R()*60)*s,(1.2+R()*2.4)*s,PI/2,P,R(),.3+R()*.45,1,R());
+    }
+    for(let k=0;k<max(2,(x1-x0)/(38*s))*n;k++)
+      add(x0+(x1-x0)*R(),y1-R()*14*s,(R()-.5)*12*s,-(5+R()*14)*s,(50+R()*90)*s,(24+R()*40)*s,(R()-.5)*.6,5+R()*5,R(),.1+R()*.12,2,R());
+  }
+  if(scene.flow==='grass'&&scene.windline<.92)for(let k=0;k<12*n;k++)
+    add(R()*W,(scene.windline+.05+R()*(.9-scene.windline))*H,(26+R()*36)*s,0,(90+R()*150)*s,(8+R()*14)*s,(R()-.5)*.1,6+R()*6,R(),.1+R()*.08,5,R());
+  if(o.weather==='niebla')for(let k=0;k<14*n;k++)
+    add(R()*W,(scene.horizon*.5+R()*.5)*H,(7+R()*10)*s,0,(220+R()*320)*s,(60+R()*90)*s,(R()-.5)*.1,14+R()*9,R(),.07+R()*.06,2,R());
+  if(o.weather==='lluvia'){
+    if(scene.snowy)for(let k=0;k<240*n;k++){
+      const r=(2+R()*3.6)*s;
+      add(R()*W*1.1-W*.05,(R()*1.3-.3)*H,(R()-.5)*14*s,(24+R()*40)*s,r,r,0,9+R()*8,R(),.55+R()*.35,4,R());
+    }
+    else for(let k=0;k<280*n;k++){
+      const vy=(760+R()*420)*s,vx=-vy*.16;
+      add(R()*W*1.2,(R()*1.3-.45)*H,vx,vy,(24+R()*42)*s,(1+R()*.8)*s,atan2(vy,vx),.45+R()*.5,R(),.16+R()*.22,3,R());
+    }
+  }
+  const liveBuf=new Float32Array(live.flat());
+  return {scene,master,plan:{paint:pack(strokes),retouch:{...pack(retouch),loop},live:{buf:liveBuf,n:live.length}}};
 }
 function studio() {
   onmessage=({data})=>{
     const result=prepare(data,(w,h)=>new OffscreenCanvas(w,h));
-    result.layers=result.layers.map(c=>c.transferToImageBitmap());
-    postMessage(result,[...result.layers,result.colors.data.buffer]);
+    result.master=result.master.transferToImageBitmap();
+    const moving=[result.master];
+    if(result.plan)for(const k of ['paint','retouch','live'])moving.push(result.plan[k].buf.buffer);
+    postMessage(result,moving);
   };
 }
+
+// The easel keeps the painting in an off-screen texture. Strokes are added to it
+// and never cleared; every frame shows it and lays the moving touches on top.
+function easel(canvas) {
+  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false,premultipliedAlpha:false});
+  if(!gl)return null;
+  const noise=`float h1(float n){return fract(sin(n*12.9898)*43758.5453);}
+float n1(float x){float i=floor(x),f=fract(x);return mix(h1(i),h1(i+1.),f*f*(3.-2.*f));}`;
+  const strokeVS=`#version 300 es
+layout(location=0) in vec2 a_q;
+layout(location=1) in vec4 i_a;
+layout(location=2) in vec4 i_b;
+layout(location=3) in vec2 i_c;
+layout(location=4) in vec4 i_col;
+uniform vec2 u_size;
+out vec2 v_uv,v_img,v_dim;out vec4 v_col;out vec3 v_k;
+void main(){
+  float u=mix(-1.1,1.12,a_q.x),v=a_q.y*1.28;
+  vec2 dir=vec2(cos(i_b.x),sin(i_b.x)),nor=vec2(-dir.y,dir.x);
+  vec2 p=i_a.xy+dir*(u*i_a.z*.5)+nor*(v*i_a.w*.5+i_b.y*(1.-u*u));
+  v_uv=vec2(u,v);v_img=p/u_size;v_dim=i_a.zw;v_col=i_col;v_k=vec3(i_b.z,i_b.w,i_c.x);
+  gl_Position=vec4(p.x/u_size.x*2.-1.,1.-p.y/u_size.y*2.,0.,1.);
+}`;
+  // A loaded flat brush: blunt where it lands, bristles that run dry one by one,
+  // a ragged edge and a bead of paint along one side.
+  const strokeFS=`#version 300 es
+precision highp float;
+in vec2 v_uv,v_img,v_dim;in vec4 v_col;in vec3 v_k;
+uniform sampler2D u_master;
+out vec4 o;
+${noise}
+void main(){
+  float u=v_uv.x,v=v_uv.y,seed=v_k.x,mode=v_k.y;
+  float hairs=clamp(v_dim.y*.42,3.,28.),bv=(v*.5+.5)*hairs;
+  float hair=h1(floor(bv)+seed*1.37),streak=n1(bv*1.6+seed*3.1);
+  float prof=mix(.7,1.,smoothstep(-1.,-.5,u))*mix(1.,.5,smoothstep(.3,1.12,u));
+  float rag=(n1(u*v_dim.x*.07+seed*5.3)-.5)*.3+(n1(u*v_dim.x*.21+seed)-.5)*.12;
+  float a=1.-smoothstep(.76,1.,abs(v)/prof+rag);
+  float lead=-1.+(1.-sqrt(max(0.,1.-v*v*.6)))*.24+(streak-.5)*.1;
+  a*=smoothstep(lead-.06,lead+.12,u);
+  if(mode<1.5){
+    float end=.48+.6*hair;
+    a*=1.-smoothstep(end-.24,end,u);
+    a*=mix(1.,.5+.5*streak,smoothstep(-.4,1.,u));
+  }else a*=1.-smoothstep(.86,1.1,u);
+  vec3 c=mode>.5?texture(u_master,v_img).rgb:v_col.rgb;
+  float k=mode>.5?.3:1.;
+  float bead=smoothstep(.15,.7,v)*(1.-smoothstep(.7,1.,v));
+  c*=1.+((streak-.5)*.12+(hair-.5)*.05)*k;
+  c+=bead*.055*k-(1.-smoothstep(-1.,-.55,v))*.035*k;
+  o=vec4(c,a*v_k.z);
+}`;
+  const liveVS=`#version 300 es
+layout(location=0) in vec2 a_q;
+layout(location=1) in vec4 l_a;
+layout(location=2) in vec4 l_b;
+layout(location=3) in vec4 l_c;
+uniform vec2 u_size;uniform float u_time,u_fade,u_night;uniform sampler2D u_master;
+out vec2 v_q;out vec4 v_col;out float v_kind,v_seed;
+void main(){
+  float P=l_b.w,tau=fract(u_time/P+l_c.x),kind=l_c.z;
+  vec2 pos=l_a.xy+l_a.zw*tau*P;
+  if(kind>3.5&&kind<4.5)pos.x+=sin(u_time*.9+l_c.w*40.)*l_b.x*2.;
+  vec2 dir=vec2(cos(l_b.z),sin(l_b.z)),nor=vec2(-dir.y,dir.x);
+  vec2 p=pos+dir*a_q.x*l_b.x*.5+nor*a_q.y*l_b.y*.5;
+  vec3 base=textureLod(u_master,clamp(pos/u_size,0.,1.),0.).rgb,c;
+  float env=sin(3.14159*tau);env*=env;
+  if(kind<.5)c=base+vec3(.2,.19,.15)*(1.-.45*u_night);
+  else if(kind<1.5)c=mix(base,vec3(.98,.98,.95),.55);
+  else if(kind<2.5)c=mix(base,vec3(.97,.97,.95),.7);
+  else if(kind<3.5)c=vec3(.84,.89,.96);
+  else if(kind<4.5)c=vec3(.97,.98,1.);
+  else c=base*1.12+.05;
+  v_q=a_q;v_kind=kind;v_seed=l_c.w;v_col=vec4(c,l_c.y*env*u_fade);
+  gl_Position=vec4(p.x/u_size.x*2.-1.,1.-p.y/u_size.y*2.,0.,1.);
+}`;
+  const liveFS=`#version 300 es
+precision highp float;
+in vec2 v_q;in vec4 v_col;in float v_kind,v_seed;
+out vec4 o;
+${noise}
+void main(){
+  float a;
+  if((v_kind>1.5&&v_kind<2.5)||v_kind>4.5){a=1.-smoothstep(.15,1.,length(v_q));a*=a;}
+  else if(v_kind>3.5)a=1.-smoothstep(.45,1.,length(v_q));
+  else a=(1.-smoothstep(.4,1.,abs(v_q.y)))*(1.-smoothstep(.3,1.,abs(v_q.x)))*(.6+.4*n1(v_q.y*3.+v_seed*20.));
+  o=vec4(v_col.rgb,v_col.a*a);
+}`;
+  const blitVS=`#version 300 es
+uniform float u_flip;out vec2 v_uv;
+void main(){
+  vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
+  v_uv=p*.5+.5;if(u_flip>.5)v_uv.y=1.-v_uv.y;
+  gl_Position=vec4(p,0.,1.);
+}`;
+  const blitFS=`#version 300 es
+precision mediump float;
+in vec2 v_uv;uniform sampler2D u_tex;out vec4 o;
+void main(){o=vec4(texture(u_tex,v_uv).rgb,1.);}`;
+  function build(vs,fs){
+    const p=gl.createProgram(),names={};
+    for(const [type,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
+      const sh=gl.createShader(type);
+      gl.shaderSource(sh,src);gl.compileShader(sh);
+      if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS)&&!gl.isContextLost())throw new Error(gl.getShaderInfoLog(sh));
+      gl.attachShader(p,sh);
+    }
+    gl.linkProgram(p);
+    if(!gl.getProgramParameter(p,gl.LINK_STATUS)&&!gl.isContextLost())throw new Error(gl.getProgramInfoLog(p));
+    return {p,u:n=>names[n]??=gl.getUniformLocation(p,n)};
+  }
+  const strokeP=build(strokeVS,strokeFS),liveP=build(liveVS,liveFS),blitP=build(blitVS,blitFS);
+  const geometry=(data)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);return b};
+  const strip=geometry(new Float32Array(Array.from({length:9},(_,i)=>[i/8,-1,i/8,1]).flat()));
+  const quad=geometry(new Float32Array([-1,-1,1,-1,-1,1,1,1]));
+  const empty=gl.createVertexArray();
+  function vao(shape,stride,attribs){
+    const v=gl.createVertexArray(),b=gl.createBuffer();
+    gl.bindVertexArray(v);
+    gl.bindBuffer(gl.ARRAY_BUFFER,shape);
+    gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+    gl.bindBuffer(gl.ARRAY_BUFFER,b);
+    attribs.forEach((_,i)=>{gl.enableVertexAttribArray(i+1);gl.vertexAttribDivisor(i+1,1)});
+    gl.bindVertexArray(null);
+    return {v,b,stride,attribs,n:0};
+  }
+  const strokeAttribs=[[4,gl.FLOAT,false,0],[4,gl.FLOAT,false,16],[2,gl.FLOAT,false,32],[4,gl.UNSIGNED_BYTE,true,40]];
+  const sets={paint:vao(strip,48,strokeAttribs),retouch:vao(strip,48,strokeAttribs),
+    live:vao(quad,48,[[4,gl.FLOAT,false,0],[4,gl.FLOAT,false,16],[4,gl.FLOAT,false,32]])};
+  function point(set,start){
+    gl.bindVertexArray(set.v);gl.bindBuffer(gl.ARRAY_BUFFER,set.b);
+    set.attribs.forEach(([n,type,norm,off],i)=>gl.vertexAttribPointer(i+1,n,type,norm,set.stride,start*set.stride+off));
+  }
+  function texture(){
+    const t=gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D,t);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    return t;
+  }
+  const master=texture(),canvasTex=texture(),fbo=gl.createFramebuffer();
+  let W=0,H=0;
+  const blend=on=>{
+    if(!on)return gl.disable(gl.BLEND);
+    gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  };
+  function blit(tex,flip){
+    gl.useProgram(blitP.p);gl.bindVertexArray(empty);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);
+    gl.uniform1i(blitP.u('u_tex'),0);gl.uniform1f(blitP.u('u_flip'),flip?1:0);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+  }
+  function onCanvas(){gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,W,H)}
+  return {
+    gl,
+    size(w,h){
+      if(w===W&&h===H)return false;
+      W=canvas.width=w;H=canvas.height=h;
+      gl.bindTexture(gl.TEXTURE_2D,canvasTex);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,canvasTex,0);
+      gl.viewport(0,0,w,h);gl.clearColor(.913,.874,.784,1);gl.clear(gl.COLOR_BUFFER_BIT);
+      return true;
+    },
+    master(image){
+      gl.bindTexture(gl.TEXTURE_2D,master);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,image);
+    },
+    load(plan){
+      for(const k of ['paint','retouch','live']){
+        gl.bindBuffer(gl.ARRAY_BUFFER,sets[k].b);
+        gl.bufferData(gl.ARRAY_BUFFER,plan[k].buf,gl.STATIC_DRAW);
+        sets[k].n=plan[k].n;
+      }
+    },
+    // Settle the finished picture onto the canvas at once.
+    fill(){onCanvas();blend(false);blit(master,true)},
+    strokes(which,start,count){
+      if(count<=0)return;
+      onCanvas();blend(true);
+      gl.useProgram(strokeP.p);
+      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,master);
+      gl.uniform1i(strokeP.u('u_master'),0);gl.uniform2f(strokeP.u('u_size'),W,H);
+      point(sets[which],start);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,18,count);
+    },
+    present(time,fade,night){
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);
+      blend(false);blit(canvasTex,false);
+      if(fade<=0||!sets.live.n)return;
+      blend(true);
+      gl.useProgram(liveP.p);
+      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,master);
+      gl.uniform1i(liveP.u('u_master'),0);gl.uniform2f(liveP.u('u_size'),W,H);
+      gl.uniform1f(liveP.u('u_time'),time);gl.uniform1f(liveP.u('u_fade'),fade);gl.uniform1f(liveP.u('u_night'),night);
+      point(sets.live,0);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,sets.live.n);
+    }
+  };
+}
+
 const $=q=>document.querySelector(q);
-// Develop the painting on opaque paper. When it is ready, leave it alone
-// and put the moving pigment on a much smaller transparent sheet.
-const paint=$('#paint'), base=paint.getContext('2d',{alpha:false});
-const brush=$('#brush'), liveInk=brush.getContext('2d'), progEl=$('#paint-prog');
-let ctx=base;
-base.fillStyle='#e9dfc8';
-base.fillRect(0,0,paint.width,paint.height);
+let paint=$('#paint');
+const progEl=$('#paint-prog');
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const sheet=(width,height)=>Object.assign(document.createElement('canvas'),{width,height});
 const random=Math.random,chooseOne=a=>a[Math.floor(random()*a.length)];
 const compact=()=>paint.clientWidth<=700 || matchMedia('(pointer: coarse)').matches ||
   navigator.hardwareConcurrency<=4 || navigator.deviceMemory<=4;
-const passes=[
-  {ms:1550,delay:39},{ms:2650,delay:70,step:26},
-  {ms:4000,delay:92,step:17},{ms:6000,delay:105,step:9}
-];
-let worker,workURL,art,paused=reduceMotion.matches,raf,timer,previousTime;
+let gpu=null,flat=null,lost=false;
+function surface(){
+  try{gpu=easel(paint)}catch(e){console.warn(e);gpu=null}
+  if(gpu)return;
+  // A canvas that has been asked for WebGL cannot draw in 2D; start from a fresh one.
+  const fresh=paint.cloneNode();
+  paint.replaceWith(fresh);paint=fresh;
+  flat=paint.getContext('2d',{alpha:false});
+}
+surface();
+paint.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;stop()});
+paint.addEventListener('webglcontextrestored',()=>{lost=false;art=null;surface();render(true)});
+
+let worker,workURL,art=null,paused=reduceMotion.matches,raf=0,lastNow=0,lastDraw=0,shown=-1;
+function progress(p){
+  const v=Math.round(p*60);
+  if(v===shown)return;
+  shown=v;
+  progEl.classList.remove('busy');
+  progEl.style.transform='scaleX('+v/60+')';
+  progEl.classList.toggle('done',p>=1);
+}
 function stop(){
   cancelAnimationFrame(raf);
-  clearTimeout(timer);
-  previousTime=0;
+  raf=0;lastNow=0;
 }
 function wake(){
-  stop();
-  if(art && !paused && !document.hidden && !worker)raf=requestAnimationFrame(frame);
+  if(!raf&&art&&gpu&&!lost&&!paused&&!document.hidden)raf=requestAnimationFrame(frame);
 }
-function sizeBrush(budget){
-  const {aspect,width}=art;
-  const w=Math.min(width,Math.round(Math.sqrt(budget*aspect)));
-  const h=Math.round(w/aspect);
-  brush.width=w;
-  brush.height=h;
-  ctx=liveInk;
-  brush.hidden=false;
-  Object.assign(art,{w,h,unit:Math.sqrt(w*h/1000000)});
+function frame(now){
+  raf=0;
+  if(!art||paused||document.hidden||lost)return;
+  const living=art.phase==='live';
+  // The finished picture moves gently; small devices redraw it half as often.
+  if(living&&art.small&&now-lastDraw<31){raf=requestAnimationFrame(frame);return}
+  const dt=lastNow?Math.min(.1,(now-lastNow)/1000):1/60;
+  lastNow=lastDraw=now;
+  art.clock+=dt;
+  if(living)retouch();
+  else develop();
+  gpu.present(art.clock,art.phase==='live'?Math.min(1,(art.clock-art.liveAt)/2.5):0,art.night);
+  raf=requestAnimationFrame(frame);
+}
+function develop(){
+  const {n,buf}=art.plan.paint;
+  let i=art.drawn;
+  while(i<n&&buf[i*12+9]<=art.clock&&i-art.drawn<8000)i++;
+  gpu.strokes('paint',art.drawn,i-art.drawn);
+  art.drawn=i;
+  if(!worker)progress(i/n);
+  if(i>=n){art.phase='live';art.liveAt=art.clock}
+}
+function retouch(){
+  const r=art.plan?.retouch;
+  if(!r?.n)return;
+  const t=(art.clock-art.liveAt)%r.loop;
+  if(t<art.rt){
+    gpu.strokes('retouch',art.ri,r.n-art.ri);
+    art.ri=0;
+  }
+  let i=art.ri;
+  while(i<r.n&&r.buf[i*12+9]<=t)i++;
+  gpu.strokes('retouch',art.ri,i-art.ri);
+  art.ri=i;art.rt=t;
+}
+// The part of the painting hidden behind the postcard is not worth retouching.
+function avoidRect(){
+  if(wrap.classList.contains('folded'))return null;
+  const b=wrap.getBoundingClientRect(),w=paint.clientWidth,h=paint.clientHeight;
+  return [b.left/w+.03,b.top/h+.04,b.right/w-.03,b.bottom/h-.02];
 }
 function commission(options,instant=false){
-  stop();
   worker?.terminate();
   worker=null;
   const w=paint.clientWidth,h=paint.clientHeight;
   if(!w||!h)return;
   const small=compact();
   const ratio=Math.min(devicePixelRatio,small?1.6:2,Math.sqrt((small?820000:1900000)/(w*h)));
-  Object.assign(options,{width:Math.round(w*ratio),height:Math.round(h*ratio),aspect:w/h,small,still:instant||paused});
-  progEl.style.transform='scaleX(0)';
+  Object.assign(options,{width:Math.round(w*ratio),height:Math.round(h*ratio),aspect:w/h,small,
+    instant:instant||paused,still:reduceMotion.matches||!gpu,avoid:avoidRect()});
+  shown=-1;
   progEl.classList.remove('done');
-  function display({scene,colors,layers}){
+  progEl.classList.add('busy');
+  function display({scene,master,plan}){
     worker?.terminate();
     worker=null;
-    const {width,height}=options;
-    if(art)releaseStudies();
-    brush.hidden=true;
-    ctx=base;
-    if(paint.width!==width||paint.height!==height){
-      paint.width=width;paint.height=height;
-      base.fillStyle='#e9dfc8';
-      base.fillRect(0,0,width,height);
+    engrave(master,scene.focus);
+    if(!gpu){
+      paint.width=options.width;paint.height=options.height;
+      flat.drawImage(master,0,0);
+      master.close?.();
+      art=null;progress(1);
+      return;
     }
-    art={...scene,...options,colors,layers,pass:0,done:0,elapsed:0,strip:0,currents:[],
-      w:width,h:height,unit:Math.sqrt(width*height/1000000)};
-    engrave(layers.at(-1),scene.focus);
-    if(options.still||paused)finish();
-    else art.studies=layers.map(source=>{
-      const pattern=base.createPattern(source,'no-repeat');
-      pattern.setTransform(new DOMMatrix().scale(width/source.width,height/source.height));
-      return pattern;
-    });
-    wake();
+    gpu.size(options.width,options.height);
+    gpu.master(master);
+    master.close?.();
+    if(plan)gpu.load(plan);
+    art={plan,night:options.night?1:0,small,clock:0,drawn:0,ri:0,rt:0,liveAt:0,phase:'paint'};
+    if(!plan?.paint.n){gpu.fill();art.phase='live';progress(1)}
+    gpu.present(0,0,art.night);
+    stop();wake();
   }
   const fallback=()=>display(prepare(options,sheet));
   if(!window.OffscreenCanvas||!window.Worker)return fallback();
@@ -1072,160 +1645,7 @@ function commission(options,instant=false){
     job.postMessage(options);
   }catch{fallback()}
 }
-function releaseStudies(){
-  base.fillStyle='#000';
-  art.studies=null;
-  for(const layer of art.layers)layer.close?.();
-  art.layers.length=0;
-}
-function finish(){
-  if(art.layers.length)base.drawImage(art.layers.at(-1),0,0);
-  releaseStudies();
-  art.pass=passes.length;
-  progEl.classList.add('done');
-  sizeBrush(art.small?114000:246000);
-  art.top=Math.floor(art.h*(art.weather==='lluvia'?0:art.flow==='falls'?.27:art.flow==='grass'?art.windline:art.waterline));
-  if(art.weather==='lluvia')precipitation(90);
-}
-
-// One closed contour for the ragged leading edge instead of hundreds of
-// pattern fills per frame. The paper underneath is never animated with CSS.
-function sweep(p){
-  const {w,h,studies}=art;
-  ctx.fillStyle=studies[0];
-  const edge=(1-p)*1.42-.21,right=(1-art.done)*1.42+.01;
-  ctx.beginPath();ctx.moveTo(right*w,0);
-  for(let i=0;i<=168;i++){
-    const t=i/168;
-    const j=.065*Math.sin(17*t)+.046*Math.sin(43*t)+.024*Math.cos(91*t)+random()*.052;
-    ctx.lineTo((edge+j)*w,t*h);
-    if(i%2===1)ctx.lineTo((edge+j-.025)*w,t*h);
-  }
-  ctx.lineTo(right*w,h);ctx.fill();
-  art.done=p;
-}
-function dab(x,y,l,r,a) {
-  const c=Math.cos(a),s=Math.sin(a),dx=l*c,dy=l*s,bx=-r*s,by=r*c;
-  ctx.moveTo(x-dx-bx,y-dy-by);
-  ctx.lineTo(x+dx*.74-bx,y+dy*.74-by);
-  ctx.lineTo(x+dx*1.12-bx*.65,y+dy*1.12-by*.65);
-  ctx.lineTo(x+dx*.87,y+dy*.87);
-  ctx.lineTo(x+dx*1.19+bx*.29,y+dy*1.19+by*.29);
-  ctx.lineTo(x+dx*.72+bx,y+dy*.72+by);
-  ctx.lineTo(x-dx*1.05+bx,y-dy*1.05+by);
-  ctx.lineTo(x-dx*.82,y-dy*.82);
-  ctx.closePath();
-}
-// The last two passes add the fine detail from the full-size master.
-// All dabs in a batch share one paint operation.
-function develop(delta){
-  const {w,h,unit,pass}=art;
-  const {ms,step}=passes[pass];
-  art.elapsed=Math.min(ms,art.elapsed+delta);
-  let p=art.elapsed/ms;
-  if(pass===0)sweep(p);
-  else{
-    const gap=step*unit,nx=Math.ceil(w/(gap*2.4)),ny=Math.ceil(h/gap),n=nx*ny;
-    const goal=Math.min(Math.ceil(n*p),art.done+150);
-    ctx.fillStyle=art.studies[pass===1?1:2];
-    ctx.globalAlpha=pass===2?.32:1;
-    ctx.beginPath();
-    while(art.done<goal){
-      const i=art.done++*65537%n;
-      const x=(i%nx+.24+random()*.52)*gap*2.4,y=(Math.floor(i/nx)+.24+random()*.52)*gap;
-      const angle=y>h*art.waterline?.045:Math.sin(8*x/w+5*y/h)*.22-.12;
-      dab(x,y,gap*(1.9+random()),gap*(.93+random()*.39),angle);
-    }
-    ctx.fill();
-    ctx.globalAlpha=1;
-    p=Math.min(p,art.done/n);
-  }
-  const progress=Math.floor(40*(pass+p)/passes.length);
-  if(progress!==art.progress){
-    art.progress=progress;
-    progEl.style.transform='scaleX('+progress/40+')';
-  }
-  if(p>=1){
-    art.pass++;art.elapsed=art.done=0;
-    if(art.pass===passes.length)finish();
-  }
-}
-function precipitation(count,left=0,right=art.w){
-  const {unit:u,w,h,season}=art;
-  const snow=season==='invierno';
-  ctx.fillStyle=snow?'rgba(236,244,255,.73)':'rgba(216,240,255,.35)';
-  ctx.beginPath();
-  for(let i=0;i<count;i++)dab(left+random()*(right-left),random()*h,u*(snow?2.6:9),u*(snow?2:1),snow?.63:1.89);
-  ctx.fill();
-}
-// Repaint a few wave crests at a time. Respect edges by sampling the small
-// color study, never reading pixels back from the full-resolution canvas.
-function touch(x,y,crest){
-  const {w,h,unit:u,colors,flow,waterline,night}=art;
-  const X=x/w,Y=y/h;
-  if(X<=0||X>=1||Y<=0||Y>=1)return;
-  const fall=flow==='falls'&&Y<waterline,lake=Y>=waterline,grass=flow==='grass';
-  const a=fall?1.56:lake?.052*crest:grass?-1.32+crest*.26:-.17;
-  const {width:sw,height:sh,data}=colors;
-  const i=4*(Math.floor(Y*sh)*sw+Math.floor(X*sw)),stride=sw*4;
-  if(i<stride||i>=data.length-stride||Math.abs(data[i-4]-data[i+4])+Math.abs(data[i-stride]-data[i+stride])>81)return;
-  const v=crest*(night?38:55);
-  ctx.fillStyle='rgb('+(data[i]+v)+','+(data[i+1]+v)+','+(data[i+2]+v*.84)+')';
-  ctx.globalAlpha=.72*Math.abs(crest);
-  ctx.beginPath();
-  for(let j=0;j<4;j++){
-    dab(x+(random()-.5)*12*u,y+(random()-.5)*9*u,(5+random()*11)*u,(1+random()*1.6)*u,a+.09*random());
-  }
-  ctx.fill();
-  ctx.globalAlpha=1;
-}
-// Keep each tick local so the compositor need not invalidate the whole
-// viewport. Adjacent strips keep their pigment until their next turn.
-function live(){
-  const {small,w,h,flow,currents,waterline,windline,weather,unit:u,top}=art;
-  const strips=small?2:4,strip=art.strip++%strips;
-  const left=Math.floor(strip*w/strips),right=Math.floor((strip+1)*w/strips);
-  const from=art.tapped?0:top;
-  if(art.tapped)art.tapped--;
-  ctx.globalCompositeOperation='destination-out';
-  ctx.fillStyle='rgba(0,0,0,.58)';
-  ctx.fillRect(left,from,right-left,h-from);
-  ctx.globalCompositeOperation='source-over';
-  for(let i=strip;i<(small?16:36);i+=strips){
-    let p=currents[i];
-    if(!p||p.step>=p.end){
-      const fall=flow==='falls'&&random()<.62;
-      const start=fall?.32:flow==='grass'?windline:waterline;
-      const y=(start+random()*(fall?.19:.93-start))*h;
-      p=currents[i]={x:left+random()*(right-left-36*u),y,fall,step:0,end:5+Math.floor(7*random()),sign:random()<.5?-1:1};
-    }
-    const f=p.step++/p.end;
-    const x=p.x+(p.fall?0:f*48*u),y=p.y+(p.fall?f*72:Math.sin(f*4)*5)*u;
-    touch(x,y,Math.sin(f*Math.PI)*p.sign);
-  }
-  if(weather==='lluvia')precipitation(18,left,right);
-}
-function frame(now){
-  if(document.hidden||paused||!art||worker)return;
-  const dt=previousTime?Math.min(230,now-previousTime):16;
-  previousTime=now;
-  if(art.pass<passes.length)develop(dt);
-  else live();
-  // Back off on slow devices instead of trying to catch up with extra draws.
-  const interval=passes[art.pass]?.delay??(art.small?152:126);
-  const delay=Math.max(interval,Math.min(240,Math.ceil((performance.now()-now)*4)));
-  timer=setTimeout(()=>{raf=requestAnimationFrame(frame)},delay);
-}
-paint.addEventListener('pointerdown',e=>{
-  if(!art||paused||worker||art.pass<1)return;
-  const x=e.clientX*art.w/paint.clientWidth,y=e.clientY*art.h/paint.clientHeight;
-  art.tapped=28;
-  for(let i=0;i<30;i++){
-    const a=random()*6.283,d=random()*91*art.unit;
-    touch(x+d*Math.cos(a),y+d*Math.sin(a),random()*2-1);
-  }
-});
-document.addEventListener('visibilitychange',wake);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else wake()});
 
 const dark=matchMedia('(prefers-color-scheme:dark)');
 const store={
@@ -1254,6 +1674,8 @@ const st={
 };
 if(/^\d+$/.test(qs.get('seed')))seeds[st.place]=Number(qs.get('seed'))>>>0;
 const night=()=>st.theme==='noche'||(st.theme==='auto'&&dark.matches);
+// Snow only falls where it would really fall in winter.
+const snowy=()=>st.season==='invierno'&&['sierra','patagonia'].includes(places[st.place]);
 const tr=(es,en)=>st.lang==='es'?es:en;
 const titles={
   place:['Paisaje','Landscape'],season:['Estación','Season'],weather:['Clima','Weather'],
@@ -1266,57 +1688,127 @@ function groups(){
   const weather=night()?['soleado','niebla','lluvia']:forecast;
   const weatherNames={
     soleado:night()?tr('Despejado','Clear'):tr('Soleado','Sunny'),dorado:tr('Dorado','Golden'),
-    niebla:tr('Niebla','Fog'),lluvia:st.season==='invierno'?tr('Nieve','Snow'):tr('Lluvia','Rain')
+    niebla:tr('Niebla','Fog'),lluvia:snowy()?tr('Nieve','Snow'):tr('Lluvia','Rain')
   };
   return [
-    {key:'place',cur:st.place,opts:names.map((v,i)=>[String(i),v])},
+    {key:'place',cur:String(st.place),opts:names.map((v,i)=>[String(i),v])},
     {key:'season',cur:st.season,opts:seasons.map((v,i)=>[v,seasonNames[i]])},
     {key:'weather',cur:weather.includes(st.weather)?st.weather:'soleado',opts:weather.map(v=>[v,weatherNames[v]])},
     {key:'light',cur:st.theme,opts:lights.map((v,i)=>[v,['Auto',tr('Día','Day'),tr('Noche','Night')][i]])}
   ];
 }
-  const picker = $('#choices');
-  const slips = groups().map(({ key }) => {
-    const slip = document.createElement('div');
-    slip.className = 'slip paper';
-    slip.innerHTML = '<button type="button" class="cycle"></button><div class="choose"><select></select></div>';
-    const button = slip.querySelector('button'), select = slip.querySelector('select');
-    if (key === 'place') slip.append(progEl);
-    button.id = 'cycle-' + key;
-    select.id = 'choose-' + key;
-    button.addEventListener('click', () => {
-      const next = (select.selectedIndex + 1) % select.options.length;
-      choose(key, select.options[next].value);
-    });
-    select.addEventListener('change', () => choose(key, select.value));
-    picker.append(slip);
-    return { button, select };
-  });
 
-  function syncPicker() {
-    groups().forEach(({ key, opts, cur }, i) => {
-      const { button, select } = slips[i];
-      // Keep the selected node intact while navigating with the keyboard.
-      if (opts.length !== select.length || opts.some(([v, name], j) =>
-          select.options[j].value !== v || select.options[j].text !== name))
-        select.replaceChildren(...opts.map(([v, name]) => new Option(name, v)));
-      select.value = cur;
-      const which = t('panel.' + key);
-      select.setAttribute('aria-label', which);
-      button.textContent = select.selectedOptions[0].text;
-      const next = select.options[(select.selectedIndex + 1) % select.length].text;
-      button.title = (st.lang === 'es' ? 'Cambiar a ' : 'Switch to ') + next;
-      button.setAttribute('aria-label', which + ', ' + button.textContent + '. ' + button.title);
-    });
-    picker.setAttribute('aria-label', t('panel.title'));
+// Scene controls. Each slip cycles when its writing is pressed; the chevron opens
+// a paper menu. On a phone the menu becomes a sheet with every choice at once.
+const picker=$('#choices'),menu=$('#menu'),scrim=$('#scrim'),menuGroups=$('#menu-groups');
+const narrow=matchMedia('(max-width: 620px)');
+const chevron='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>';
+const slips=groups().map(({key})=>{
+  const slip=document.createElement('div');
+  slip.className='slip paper';slip.dataset.key=key;
+  slip.innerHTML='<button type="button" class="cycle"></button><button type="button" class="choose" aria-haspopup="true" aria-expanded="false" aria-controls="menu">'+chevron+'</button>';
+  const [cycle,chooser]=slip.querySelectorAll('button');
+  if(key==='place')slip.append(progEl);
+  cycle.onclick=()=>step(key);
+  chooser.onclick=()=>menuOpen&&menuFrom===chooser?closeMenu():openMenu(key,chooser);
+  picker.append(slip);
+  const section=document.createElement('section');
+  section.className='group';section.dataset.key=key;
+  section.innerHTML='<h2 class="print"></h2><div class="opts" role="radiogroup"></div>';
+  menuGroups.append(section);
+  return {key,cycle,chooser,section,head:section.firstChild,opts:section.lastChild};
+});
+const summary=document.createElement('div');
+summary.className='slip paper summary';
+summary.innerHTML='<button type="button" class="choose wide" aria-haspopup="true" aria-expanded="false" aria-controls="menu"><span></span>'+chevron+'</button>';
+picker.append(summary);
+const summaryBtn=summary.firstChild;
+summaryBtn.onclick=()=>menuOpen?closeMenu():openMenu('all',summaryBtn);
+let menuOpen=null,menuFrom=null;
+function openMenu(key,from){
+  if(narrow.matches)key='all';
+  menuOpen=key;menuFrom=from;
+  for(const s of slips)s.section.hidden=key!=='all'&&s.key!==key;
+  menu.classList.toggle('sheet',key==='all');
+  menu.style.left=menu.style.bottom='';
+  menu.hidden=scrim.hidden=false;
+  document.querySelectorAll('.choose').forEach(b=>b.setAttribute('aria-expanded',String(b===from)));
+  if(key!=='all'){
+    const r=from.closest('.slip').getBoundingClientRect();
+    menu.style.left=Math.max(8,Math.min(innerWidth-menu.offsetWidth-8,r.right-menu.offsetWidth+6))+'px';
+    menu.style.bottom=(innerHeight-r.top+10)+'px';
   }
-  function choose(key, value) {
-    if (key === 'place') st.place = Number(value);
-    if (key === 'season') st.season = value;
-    if (key === 'weather') st.weather = value;
-    if (key === 'light') { st.theme = value; store.set('folio-theme', value); }
-    changed();
-  }
+  menu.querySelector('.group:not([hidden]) [aria-checked=true]')?.focus({preventScroll:true});
+}
+function closeMenu(focus=true){
+  if(!menuOpen)return;
+  menuOpen=null;
+  menu.hidden=scrim.hidden=true;
+  document.querySelectorAll('.choose').forEach(b=>b.setAttribute('aria-expanded','false'));
+  if(focus)menuFrom?.focus({preventScroll:true});
+}
+scrim.onclick=()=>closeMenu(false);
+$('#menu-close').onclick=()=>closeMenu();
+menu.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){e.stopPropagation();closeMenu();return}
+  const b=e.target.closest('[role=radio]');
+  if(!b)return;
+  const list=[...b.parentNode.children],i=list.indexOf(b);
+  const to={ArrowDown:i+1,ArrowRight:i+1,ArrowUp:i-1,ArrowLeft:i-1,Home:0,End:list.length-1}[e.key];
+  if(to===undefined)return;
+  e.preventDefault();
+  list[(to+list.length)%list.length].focus();
+});
+menu.addEventListener('focusout',e=>{
+  const next=e.relatedTarget;
+  if(menuOpen&&next&&!menu.contains(next)&&!next.closest('.choose'))closeMenu(false);
+});
+function step(key){
+  const {cur,opts}=groups().find(g=>g.key===key);
+  const i=opts.findIndex(([v])=>v===cur);
+  choose(key,opts[(i+1)%opts.length][0]);
+}
+function syncPicker(){
+  groups().forEach(({key,cur,opts},i)=>{
+    const s=slips[i],which=t('panel.'+key),at=opts.findIndex(([v])=>v===cur);
+    s.cycle.textContent=opts[at][1];
+    s.cycle.title=tr('Cambiar a ','Switch to ')+opts[(at+1)%opts.length][1];
+    s.cycle.setAttribute('aria-label',which+': '+opts[at][1]+'. '+s.cycle.title);
+    label(s.chooser,tr('Elegir ','Choose ')+which.toLowerCase());
+    s.head.textContent=which;
+    s.opts.setAttribute('aria-label',which);
+    const items=s.opts.children;
+    if(items.length!==opts.length||opts.some(([v,name],j)=>items[j].dataset.v!==v||items[j].textContent!==name))
+      s.opts.replaceChildren(...opts.map(([v,name])=>{
+        const b=document.createElement('button');
+        b.type='button';b.setAttribute('role','radio');b.dataset.v=v;b.textContent=name;
+        b.onclick=()=>{
+          choose(key,v);
+          if(narrow.matches)s.opts.querySelector('[aria-checked=true]')?.focus({preventScroll:true});
+          else closeMenu();
+        };
+        return b;
+      }));
+    for(const b of items){
+      const on=b.dataset.v===cur;
+      b.setAttribute('aria-checked',String(on));
+      b.tabIndex=on?0:-1;
+    }
+  });
+  summaryBtn.firstChild.textContent=slips.slice(1).map(s=>s.cycle.textContent).join(' · ');
+  label(summaryBtn,t('panel.title'));
+  $('#menu-title').textContent=t('panel.title');
+  $('#menu-close').textContent=tr('Listo','Done');
+  picker.setAttribute('aria-label',t('panel.title'));
+}
+function choose(key,value){
+  if(key==='place')st.place=Number(value);
+  if(key==='season')st.season=value;
+  if(key==='weather')st.weather=value;
+  if(key==='light'){st.theme=value;store.set('folio-theme',value)}
+  changed();
+}
+narrow.addEventListener('change',()=>closeMenu(false));
 function engrave(layer,focus) {
   const stamp=$('#stamp'),g=stamp.getContext('2d');
   const size=Math.min(layer.width*.55,layer.height*.33);
@@ -1393,18 +1885,21 @@ function pauseControl(){
 function togglePause(){
   paused=!paused;
   pauseControl();
-  wake();
+  if(paused)stop();
+  else if(art&&!art.plan)render(true);
+  else wake();
 }
 $('#pause-btn').onclick=togglePause;
 reduceMotion.addEventListener('change',()=>{
   paused=reduceMotion.matches;
-  if(paused && art && !worker)finish();
-  pauseControl();wake();
+  if(paused&&art?.phase==='paint'){gpu.fill();art.phase='live';gpu.present(0,0,art.night);progress(1)}
+  pauseControl();stop();wake();
 });
 function syncScene(){
   syncPicker();
-  $('#origin').textContent=slips[0].button.textContent.toUpperCase();
-  paint.setAttribute('aria-label',slips.map(({button})=>button.textContent).join(', '));
+  $('#origin').textContent=slips[0].cycle.textContent.toUpperCase();
+  label(paint,tr('Siguiente paisaje','Next landscape'));
+  paint.setAttribute('aria-label',slips.map(({cycle})=>cycle.textContent).join(', '));
 }
 function translate(){
   document.documentElement.lang=st.lang;
@@ -1442,24 +1937,27 @@ document.querySelectorAll('[data-lang]').forEach(b=>b.onclick=()=>{
 });
 document.querySelectorAll('a[href^="https"]').forEach(a=>{a.target='_blank';a.rel='noopener'});
 $('#repaint-btn').onclick=()=>{seeds[st.place]=seed();changed()};
+// One click on the painting moves on to the next landscape.
+document.addEventListener('click',e=>{if(e.target===paint)step('place')});
 dark.addEventListener('change',()=>{if(st.theme==='auto'){syncScene();render()}});
 document.addEventListener('keydown',e=>{
-  if(e.altKey||e.metaKey||e.ctrlKey||e.repeat||e.target.matches('select'))return;
+  if(e.altKey||e.metaKey||e.ctrlKey||e.repeat||e.target.closest('#menu'))return;
   const key=e.key.toLowerCase();
-  if(key==='n')slips[0].button.click();
+  if(key==='n')step('place');
   if(key==='d')choose('light',night()?'dia':'noche');
-  if(key==='escape')foldCard(false);
+  if(key==='escape'){if(menuOpen)closeMenu();else foldCard(false)}
   if(key===' '&&!e.target.closest('button,a')){e.preventDefault();togglePause()}
 });
 let resizeTimer, lastSize;
 const dimensions=()=>[paint.clientWidth,paint.clientHeight,devicePixelRatio].join();
 lastSize=dimensions();
 window.addEventListener('resize',()=>{
+  closeMenu(false);
   clearTimeout(resizeTimer);
   resizeTimer=setTimeout(()=>{
     if(lastSize===dimensions())return;
     lastSize=dimensions();
-    render(art?.pass===passes.length);
+    render(art?.phase==='live');
   },180);
 });
 paper();remember();translate();render();

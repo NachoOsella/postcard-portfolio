@@ -26,8 +26,8 @@ button:hover,a:hover{color:var(--accent)}
 .paper{
   background-color:var(--paper);background-image:var(--grain,none),linear-gradient(107deg,#a3671e13,transparent 21%,#fffefa40 58%,#a06c210d);
 }
-.folio-stage{position:absolute;bottom:max(87px,10cqh);left:50%;translate:-50%;width:min(694px,93cqw);perspective:1300px}
-#card-wrap{rotate:-1.2deg;transform-origin:50% 50%}
+.folio-stage{position:absolute;bottom:max(87px,10cqh);left:50%;translate:-50%;width:min(694px,93cqw);perspective:1300px;pointer-events:none}
+#card-wrap{rotate:-1.2deg;transform-origin:50% 50%;pointer-events:auto}
 #card-wrap.folded{visibility:hidden;pointer-events:none;opacity:0}
 .postcard{
   position:relative;display:grid;grid-template-columns:1.11fr 1fr;
@@ -304,10 +304,26 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
   const falls=[],clouds=[],surf=[];
   let beacon=null,sunAt=null;
   g.scale(canvas.width/W,canvas.height/H);
+  // A coarse map of what each part of the picture is, drawn alongside it, so the
+  // finished painting knows where water may ripple, leaves stir and clouds turn.
+  const mw=Math.ceil(canvas.width/4),mh=Math.ceil(canvas.height/4);
+  const mc=typeof OffscreenCanvas==='function'?new OffscreenCanvas(mw,mh):Object.assign(document.createElement('canvas'),{width:mw,height:mh});
+  const m=mc.getContext('2d',{willReadFrequently:true});
+  m.scale(mw/W,mh/H);
+  const TAGS={sky:'#000000',cloud:'#ffffff',water:'#0000ff',leaf:'#00ff00',grass:'#00ffff',falls:'#ffff00',solid:'#ff0000'};
+  let tag=null,mInk='';
+  const tagged=(t,fn)=>{const p=tag;tag=t;fn();tag=p};
+  const mfill=t=>{const c=TAGS[t||'solid'];if(c!==mInk){m.fillStyle=m.strokeStyle=c;mInk=c}};
+  function mpath(points){
+    m.beginPath();m.moveTo(...points[0]);
+    for(let j=1;j<points.length;j++)m.lineTo(...points[j]);
+  }
+  const chimneys=[];let windmill=null;
   function wash(y,bottom,stops) {
     const gr=g.createLinearGradient(0,y,0,bottom);
     stops.forEach((c,i)=>gr.addColorStop(i/(stops.length-1),ink(c)));
     g.fillStyle=gr; g.fillRect(0,y,W,bottom-y);
+    mfill(tag);m.fillRect(0,y,W,bottom-y);
   }
   function glow(x,y,r,c,a) {
     const grad=g.createRadialGradient(x,y,0,x,y,r);
@@ -320,9 +336,13 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
   }
   function plane(points,c,a=1) {
     path(points);g.fillStyle=ink(c);g.globalAlpha=a;g.fill();g.globalAlpha=1;
+    if(a>=.5){mpath(points);mfill(tag);m.fill()}
   }
   function cut(points,paint) {
-    g.save();path(points);g.clip();paint();g.restore();
+    g.save();path(points);g.clip();
+    m.save();mpath(points);m.clip();
+    paint();
+    m.restore();mInk='';g.restore();
   }
   // Clip a whole mountain range or cliff once. Running every individual
   // brush stroke through a complex coastline clip is expensive on software canvas.
@@ -332,7 +352,9 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
       Object.assign(document.createElement('canvas'),{width:canvas.width,height:Math.ceil(bottom*canvas.height/H)});
     g=layer.getContext('2d',{willReadFrequently:true});
     g.scale(canvas.width/W,canvas.height/H);
+    m.save();mpath(points);m.clip();
     paint();
+    m.restore();mInk='';
     g=dest;
     cut(points,()=>{
       g.resetTransform();
@@ -342,15 +364,20 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
   }
   function stroke(points,c,w=1,a=1) {
     path(points);g.strokeStyle=ink(c);g.lineWidth=w;g.globalAlpha=a;g.stroke();g.globalAlpha=1;
+    if(a>=.5){mpath(points);mfill(tag);m.lineWidth=w;m.stroke()}
   }
   function disc(x,y,r,c,a=1) {
     g.beginPath();g.arc(x,y,r,0,tau);g.fillStyle=ink(c);g.globalAlpha=a;g.fill();g.globalAlpha=1;
+    if(a>=.5){m.beginPath();m.arc(x,y,r,0,tau);mfill(tag);m.fill()}
   }
   // A knife-load splits at the trailing edge. The long edge carries a bead of lighter paint.
   function mark(x,y,l,w,angle,c,a=1) {
     const reach=l*.61+w;
     if(x+reach<0||y+reach<0||x-reach>W||y-reach>H||a<.025)return;
     const dx=cos(angle)*l*.5,dy=sin(angle)*l*.5,tx=-sin(angle)*w*.5,ty=cos(angle)*w*.5;
+    if(tag&&a>=.45){
+      mfill(tag);m.beginPath();m.moveTo(x-dx,y-dy);m.lineTo(x+tx,y+ty);m.lineTo(x+dx,y+dy);m.lineTo(x-tx,y-ty);m.fill();
+    }
     if(w<4&&l<40){
       g.globalAlpha=a;g.fillStyle=ink(c);g.beginPath();
       g.moveTo(x-dx,y-dy);g.lineTo(x+tx*1.34,y+ty*1.34);
@@ -390,14 +417,13 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
     const zenith=night?'#070e25':rain?'#354762':fog?'#8799a8':gold?'#373f79':winter?'#3d6c99':'#125aa0';
     const high=night?'#1a3262':rain?'#65758a':fog?'#b9c7c7':gold?'#c4717a':'#5fafe0';
     const low=night?'#73597e':rain?'#b4bbc6':gold?'#ffd187':'#ffefd0';
-    wash(0,H,[zenith,high,low]);
-    wash(0,h,[zenith,high,low]);
+    tagged('sky',()=>{wash(0,H,[zenith,high,low]);wash(0,h,[zenith,high,low])});
     for(let i=0;i<1800*u;i++){
       const x=R()*W,y=R()*h,t=y/h;
       const c=t<.5?mix(zenith,high,t*2):mix(high,low,t*2-1);
       mark(x,y,rnd(30,150)*u,rnd(2,16)*u,-.21+.16*sin(x/W*5+t*6),mix(c,pick([milk,key,shade]),R()*.24),rnd(.24,.69));
     }
-    if(night&&!rain&&!fog) for(let i=0;i<175*u;i++)disc(R()*W,R()*h,rnd(.35,1.35)*u,milk,R());
+    if(night&&!rain&&!fog) tagged('sky',()=>{for(let i=0;i<175*u;i++)disc(R()*W,R()*h,rnd(.35,1.35)*u,milk,R())});
     const top=night?'#485681':rain?'#939dac':gold?'#ffdf9b':milk;
     const base=night?'#21294b':rain?'#3b465f':gold?'#8a4c73':'#758fba';
     for(let i=0;i<(rain?15:8);i++){
@@ -406,6 +432,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
       for(let j=0;j<18;j++){
         const t=rnd(-1,1),cx=x+t*r,cy=y-r*(1-t*t)*rnd(.01,.24),size=r*rnd(.09,.27);
         clouds.push([cx/W,cy/H,size/H]);
+        mfill('cloud');m.beginPath();m.ellipse(cx,cy,size*1.05,size*.5,0,0,tau);m.fill();
         for(let k=0;k<30;k++){
           const a=R()*tau,f=R()**.52,d=sin(a)*f;
           const c=mix(base,top,cap(.5-d*.73-t*.12+R()*.24));
@@ -511,7 +538,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
   const phase=rnd(0,tau);
   function sea(y,pool,deep) {
     waterline=y/H; flow='water';
-    wash(y,H,[mix(pool,haze,.6),pool,deep]);
+    tagged('water',()=>wash(y,H,[mix(pool,haze,.6),pool,deep]));
     for(let i=0;i<6200*u;i++){
       const x=R()*W,t=R(),yy=y+t*(H-y);
       const l=rnd(7,82)*(.28+t)*u, s=rnd(.6,5.8)*(.48+t)*u;
@@ -523,7 +550,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
     }
     stroke([[0,y],[W,y]],milk,1.15,.72);
   }
-  function pine(x,y,h,c) {
+  function pine(x,y,h,c) {tagged(tag||'leaf',()=>{
     stroke([[x,y],[x,y-h]],mix(c,dark,.6),h*.021);
     const branches=h<75*u?30:h<155*u?44:64;
     for(let j=0;j<branches;j++){
@@ -537,8 +564,8 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
         mark(x+s*l*t,z+l*(t-.37)*.45+rnd(-.032,.032)*h,h*rnd(.017,.072),h*rnd(.002,.012),s*rnd(-.31,.87),mix(c,pigment,t),.85);
       }
     }
-  }
-  function bush(x,y,r,palette=green) {
+  })}
+  function bush(x,y,r,palette=green) {tagged(tag||'leaf',()=>{
     for(let i=0;i<8;i++){
       const cx=x+r*rnd(-.66,.66),cy=y+r*rnd(-.42,.36),size=r*rnd(.32,.61);
       disc(cx,cy,size,palette[0]);
@@ -548,10 +575,10 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
         mark(cx+dx*size,cy+dy*size,size*rnd(.24,.82),size*rnd(.09,.33),a*.43-.73,palette[floor(k*4)],.96);
       }
     }
-  }
+  })}
   function field(y) {
     windline=y/H;
-    wash(y,H,[mix(green[2],haze,.63),green[2],green[0]]);
+    tagged('grass',()=>wash(y,H,[mix(green[2],haze,.63),green[2],green[0]]));
     for(let i=0;i<6400*u;i++){
       const x=R()*W,t=R(),z=y+(H-y)*t,l=(.51+t)*u;
       const band=sin(20*t+2*sin(5*x/W+t*5)+phase);
@@ -559,7 +586,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
       mark(x,z,l*rnd(10,69),l*rnd(1,8),t<.3+R()*.17+.058*band?.035:-1.31+.32*band,c,.75);
     }
   }
-  function flowers(x,y,width,height,count) {
+  function flowers(x,y,width,height,count) {tagged(tag||'grass',()=>{
     for(let i=0;i<count;i++){
       const cx=rnd(x,x+width),cy=y-R()*height*.47,h=rnd(.17,1)*height;
       const lean=rnd(-.31,.52)+sin(cx/(54*u))*.21, dx=h*lean;
@@ -569,11 +596,13 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
       for(let j=-2;j<=2;j++)mark(cx+dx+j*r*.29,cy-h+abs(j)*r*.14,r*1.22,r*.68,-1.6+j*.64,mix(c,milk,R()*.47));
       disc(cx+dx,cy-h+r*.37,r*.29,dark);
     }
-  }
+  })}
   function cottage(x,y,w,chapel=false) {
     const h=w*.43,c=local('#ffe8be');
     plane([[x,y],[x+w,y],[x+w,y-h],[x+w*.7,y-h*1.6],[x,y-h]],c);
     plane([[x,y],[x+w*.45,y],[x+w*.45,y-h],[x,y-h]],mix(c,shade,.46));
+    plane([[x+w*.5,y-h*1.1],[x+w*.6,y-h*1.1],[x+w*.6,y-h*1.86],[x+w*.5,y-h*1.86]],mix(red,dark,.45));
+    chimneys.push([(x+w*.55)/W,(y-h*1.9)/H,w/H]);
     plane([[x-w*.09,y-h],[x+w*.41,y-h],[x+w*.71,y-h*1.65],[x+w*.14,y-h*1.65]],red);
     stroke([[x+w*.39,y-h],[x+w*.71,y-h*1.65],[x+w*1.08,y-h*.94]],red,h*.12);
     for(const t of [.11,.28,.69])mark(x+w*t,y-h*.48,h*(t>.6?.89:.4),w*.095,1.57,night?light:shade);
@@ -595,13 +624,13 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
     for(let i=0;i<26;i++)pine(x+rnd(-110,98)*u,424,rnd(18,78)*u,green[1]);
     cottage(x,418,64*u,true);
     for(let i=0;i<8;i++)cottage(x+rnd(-92,127)*u,rnd(422,456),rnd(15,30)*u);
-    for(let i=0;i<460;i++){
+    tagged('water',()=>{for(let i=0;i<460;i++){
       const t=i/460,cy=450+454*t,cx=W*(.23+.147*sin(t*9+.25)*(.4+t*.6)+.05*t);
       const w=(5+128*t**1.68)*(1+.17*sin(t*16))*u;
       mark(cx,cy,w*1.18,2,.01,green[0]);
       mark(cx,cy,w,3,0,mix(local('#187992'),haze,R()*.8));
       mark(cx+rnd(-.37,.37)*w,cy,w*rnd(.07,.42),1.6,0,milk,R()*.93);
-    }
+    }});
     for(let i=0;i<25;i++)pine(W-rnd(0,.17)*W,rnd(664,820),rnd(115,321)*u,green[1]);
     flowers(0,H+22,W,132*u,670);
     focus.x=.47;focus.y=.205;
@@ -656,21 +685,22 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
         }
       }
     });
-    for(const [x,y] of cliff)for(let i=0;i<6;i++)mark(x+rnd(-12,12)*u,y+rnd(-4,13)*u,rnd(7,37)*u,rnd(3,14)*u,rnd(-.6,.15),pick(green));
-    for(let i=0;i<1030;i++){
+    tagged('leaf',()=>{for(const [x,y] of cliff)for(let i=0;i<6;i++)mark(x+rnd(-12,12)*u,y+rnd(-4,13)*u,rnd(7,37)*u,rnd(3,14)*u,rnd(-.6,.15),pick(green))});
+    tagged('solid',()=>{for(let i=0;i<1030;i++){
       const t=R(),x=W*(.437+t*.58),y=418+t*62+Math.max(0,t-.49)*139;
       const d=rnd(-1,1)*rnd(5,35)*u;
       mark(x,y+d,rnd(6,48)*u,rnd(2,14)*u,rnd(-.23,.33), d>9?milk:pick([stone,dark,shade]),R()*.93);
-    }
+    }});
     const x=W*.794,y=255,h=min(177,244*u),w=h*.233;
     cottage(x+w*.28,y,w*1.65);
-    for(let i=0;i<105;i++){
+    tagged('solid',()=>{for(let i=0;i<105;i++){
       const f=i/105,b=w*(.59-.25*f),z=y-f*h;
       const col=(f>.23&&f<.42)||(f>.66&&f<.82)?red:local('#fff1cd');
       mark(x,z,b*2,h/36,.015,mix(col,shade,.37+R()*.11));
       mark(x-b*.37,z,b*1.22,h/35,.02,mix(col,sun,R()*.25));
     }
     for(const t of [.12,.53,.9])mark(x-w*.09,y-h*t,h*.078,w*.14,1.57,shade);
+    });
     const z=y-h;
     beacon=[x/W,(z-w*.36)/H,w/H];
     // The surf line under the cliff, where the waves keep breaking.
@@ -711,9 +741,11 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
         stroke([[px+side*h*.16*(1-t),y-h*t],[px-side*h*.16*(1-t-1/6),y-h*(t+1/6)]],dark,1.6*u);
       }
     }
+    // The sails are left to the living painting, which keeps them turning.
+    windmill={x:px/W,y:(y-h)/H,rx:h*.175/H,ry:h*.207/H,len:h*.189/H,wid:h*.058/H,dark:rgb(dark),milk:rgb(milk)};
     for(let j=0;j<16;j++){
       const a=j*tau/16;
-      mark(px+h*.175*cos(a),y-h+h*.207*sin(a),h*.189,h*.058,a+.11,mix(dark,milk,R()*.76));
+      mfill('solid');m.beginPath();m.ellipse(px+h*.175*cos(a),y-h+h*.207*sin(a),h*.1,h*.03,a,0,tau);m.fill();
     }
     disc(px,y-h,h*.04,red);
     const cx=.85*W,r=min(W*.178,225*u);
@@ -725,7 +757,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
     }
     for(let j=0;j<8;j++)bush(cx+r*rnd(-.7,.7),571-r*rnd(1.05,1.39),r*.42);
     const road=t=>px+W*(.093-.16*t+.065*sin(t*8)*t);
-    for(let i=0;i<415;i++){
+    tagged('solid',()=>{for(let i=0;i<415;i++){
       const t=i/415,x=road(t),w=2+218*u*t**1.32;
       mark(x,y+i,w,3,0,mix(local('#d19150'),milk,R()*.54));
       mark(x,y+i,w*rnd(.13,.31),4,.01,pick(green));
@@ -740,7 +772,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
       mark(x,z-post*.47,post,post*.087,1.55,dark);
       if(last)stroke([last,[(x+last[0])/2,(z-post*.81+last[1])/2+7*t],[x,z-post*.81]],dark,.9*u);
       last=[x,z-post*.81];
-    }
+    }});
     flowers(W*.234,945,W*.83,200*u,830);focus.x=.835;focus.y=.41;
   }
   function garden() {
@@ -765,7 +797,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
       const X=t=>abs(side-t)*W;
       bush(X(.06),316,89*u);
       stroke([[X(0),338],[X(.046),87],[X(.18),-20]],dark,39*u);
-      for(let i=0;i<60;i++){
+      tagged('leaf',()=>{for(let i=0;i<60;i++){
         const t=R()*.361,x=X(t),h=rnd(60,346)*(1-t*2);
         stroke([[x,-10],[x+17*u,h*.72],[x,h]],green[0],1.4*u,.74);
         for(let j=0;j<56;j++){
@@ -773,7 +805,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
           mark(x+sin(y/h*3.14)*17*u+rnd(-9,9)*u,y,rnd(5,23)*u,rnd(1.5,6)*u,rnd(.76,2.43),
             spring && y<h*.27?pick([local('#ee82a3'),local('#f3b7ae'),milk]):pick(green),.87);
         }
-      }
+      }});
     }
     for(let i=0;i<420;i++){
       const t=sqrt(R()),x=W*(.5+pick([-1,1])*rnd(.07,.53)+.1*sin(t*14));
@@ -816,10 +848,12 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
       x+=w;
     }
     const bx=W*.28,ty=303-166*u;
+    tag='solid';
     mark(bx,ty+78*u,169*u,43*u,1.57,local('#e8b268'));
     plane([[bx-28*u,ty],[bx,ty-84*u],[bx+28*u,ty]],red);
     mark(bx,ty+18*u,24*u,10*u,1.57,shade);
     disc(bx,ty+53*u,12*u,milk);stroke([[bx-6*u,ty+49*u],[bx,ty+53*u],[bx,ty+45*u]],dark,2*u);
+    tag=null;
     for(const [t,base,len,colour] of [[.5,390,79,milk],[.139,456,166,red],[.855,511,212,dark]]){
       const x=t*W, y=portrait?base*.86:base,l=min(len*u,W*.259),mx=x+l*.04,top=y-l*1.51;
       for(let i=0;i<314;i++){
@@ -844,12 +878,14 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
       }
       plane([[mx,top],[mx+l*.23,top+l*.04],[mx,top+l*.09]],red);
     }
+    tag='solid';
     for(const x of [W*.054,W*.142,W*.94]){
       const y=rnd(680,774);
       mark(x,y+156,336,36*u,1.57,dark);
       for(let i=0;i<23;i++)mark(x+rnd(-14,14)*u,y+rnd(28,223),rnd(8,68),2*u,1.57,stone,.74);
       for(let i=0;i<5;i++)mark(x,y+i*4,47*u,4,.04,mix(stone,milk,R()*.55));
     }
+    tag=null;
     focus.x=.85;focus.y=.38;
   }
   function quebrada() {
@@ -889,7 +925,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
     flowers(0,H+26,W,119*u,340);focus.x=.82;focus.y=.51;
   }
   // A rainforest crown built from a few lobes, lit from the sun's side.
-  function crown(x,y,r,cols,hz=0,bloom=null) {
+  function crown(x,y,r,cols,hz=0,bloom=null) {tagged(tag||'leaf',()=>{
     const side=Math.sign(sunX-x)||1,lobes=r<12*u?1:2+floor(R()*3);
     for(let l=0;l<lobes;l++){
       const a=R()*tau,d=lobes>1?r*rnd(.22,.5):0,lr=r*(lobes>1?rnd(.5,.74):1);
@@ -904,8 +940,8 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
         mark(lx+dx*lr,ly+dy*lr,lr*rnd(.25,.55),lr*rnd(.14,.3),b*.5+rnd(-.6,.6),mix(c,haze,hz),.95);
       }
     }
-  }
-  function palm(x,y,h,c,hz=0) {
+  })}
+  function palm(x,y,h,c,hz=0) {tagged(tag||'leaf',()=>{
     const lean=rnd(-.1,.1)*h,tx=x+lean,ty=y-h;
     stroke([[x,y],[x+lean*.35,y-h*.5],[tx,ty]],mix(local('#4e4036'),haze,hz),max(1.1,h*.022));
     for(let i=0;i<10;i++){
@@ -917,9 +953,9 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
         for(const sg of [-1,1])mark(px+sg*ll*.2,py+ll*.42,ll,max(.8,ll*.14),PI/2+sg*.5+cos(a)*.3,mix(c,haze,hz),.85);
       }
     }
-  }
+  })}
   // A pinnate frond that arches out of the corner and curls under its own weight.
-  function frond(x,y,l,a,c) {
+  function frond(x,y,l,a,c) {tagged(tag||'leaf',()=>{
     let px=x,py=y,ang=a;
     const curl=(cos(a)>0?1:-1)*rnd(.5,.9);
     for(let j=1;j<=24;j++){
@@ -933,8 +969,8 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
       }
       px=nx;py=ny;
     }
-  }
-  function leaf(x,y,l,a,c) {
+  })}
+  function leaf(x,y,l,a,c) {tagged(tag||'leaf',()=>{
     const w=l*rnd(.26,.36),dx=cos(a),dy=sin(a),nx=-dy,ny=dx,sag=l*.14;
     const spine=t=>[x+dx*l*t,y+dy*l*t+sag*t*t];
     const half=t=>w*pow(sin(PI*t),.75)*(1-t*.25);
@@ -946,7 +982,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
       mark(px+nx*h*.45,py+ny*h*.45,h*.8,h*.22,a+.5,mix(c,sun,.35),.35);
     }
     stroke(series(12,spine),mix(c,sun,.45),1.5*u,.8);
-  }
+  })}
   // Iguazú: a tea-coloured river breaks over two tiers of basalt. Each fall has
   // its own brink; the forest stands on the rock between them and behind.
   function iguazu() {
@@ -956,7 +992,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
     const tea=local('#a48a5c'), foam=mix(milk,haze,.12), rock=local('#2e2a29'), rockLit=local('#62503f');
     // The plateau forest keeps its distance; the river opens in front of it.
     const tree=t=>lipY-(portrait?40:52)*u-13*u*sin(t*9+phase)-8*u*sin(t*23+phase*2);
-    plane(apron(series(48,t=>[t*W,tree(t)]),lipY),mix(jungle[1],haze,.6));
+    tagged('leaf',()=>plane(apron(series(48,t=>[t*W,tree(t)]),lipY),mix(jungle[1],haze,.6)));
     for(let i=0;i<W/(6*u);i++){const t=R();crown(t*W,tree(t)+rnd(0,22)*u,rnd(7,17)*u,jungle,.55,R()<.15?bloom:null)}
     for(let i=0;i<3;i++){const t=R();palm(t*W,tree(t)+14*u,rnd(60,96)*u,jungle[1],.5)}
     // Spray from the Devil's Throat rises above the trees.
@@ -967,7 +1003,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
     }
     // A sliver of the upper river, flat and calm until it reaches the brink.
     const top=lipY-16*u;
-    wash(top,lipY+2,[mix(tea,haze,.45),mix(tea,milk,.15)]);
+    tagged('water',()=>wash(top,lipY+2,[mix(tea,haze,.45),mix(tea,milk,.15)]));
     for(let i=0;i<W/(1.6*u);i++)
       mark(R()*W,rnd(top,lipY),rnd(10,46)*u,rnd(1,2.6)*u,rnd(-.03,.03),mix(tea,pick([milk,haze,shade]),R()*.45),.7);
     // The basalt wall behind both tiers.
@@ -1000,7 +1036,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
       // Ragged sides that flare a little as the water falls and frays.
       const flare=min(14*u,w*.08),side=(x,d)=>edge([[x,top(x)+2],[x+d*flare*.4,y0+lift+h*.5],[x+d*flare,y1]],3*u,3);
       const sheet=[...series(14,t=>[x0+w*t,top(x0+w*t)]),...side(x1,1),...side(x0,-1).reverse()];
-      plane(sheet,mix(foam,tea,.28),body*.92);
+      tagged('falls',()=>plane(sheet,mix(foam,tea,.28),body*.92));
       const lit=sunX>(x0+x1)/2?1:-1,ph=R()*tau,ribs=rnd(1.2,3.4);
       cut(sheet,()=>{
         // Broad ribs of light and shade give the curtain its roundness.
@@ -1020,7 +1056,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
       // Billows of spray where it lands.
       for(let x=x0+rnd(0,10)*u;x<x1;x+=rnd(10,24)*u){
         const r=min(rnd(9,22)*u,w*.6+4*u);
-        crown(x,y1-r*.25,r,spray,0);
+        tagged('cloud',()=>crown(x,y1-r*.25,r,spray,0));
       }
       glow((x0+x1)/2,y1,max(w*.7,40*u),milk,veil?.18:.34);
       falls.push([x0/W,x1/W,(y0+lift)/H,y1/H]);
@@ -1057,7 +1093,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
       mark(R()*W,riverY+f*90*u+rnd(-6,6),rnd(14,60)*u*(1+f),rnd(3,10)*u,rnd(-.08,.08),mix(foam,tea,f*.5),(1-f)*rnd(.4,.9));
     }
     for(const [x0,x1] of lower){
-      for(let x=x0;x<x1;x+=rnd(14,30)*u)crown(x,riverY+rnd(-4,10)*u,rnd(14,30)*u,spray,0);
+      for(let x=x0;x<x1;x+=rnd(14,30)*u)tagged('cloud',()=>crown(x,riverY+rnd(-4,10)*u,rnd(14,30)*u,spray,0));
       for(let i=0;i<(x1-x0)/(3*u);i++){
         const f=R();
         mark(rnd(x0,x1),riverY+f*140*u,rnd(10,50)*u,rnd(1,3)*u,1.571,mix(milk,tea,.3),.3*(1-f));
@@ -1128,7 +1164,19 @@ function compose(canvas, {place, season, weather, night, seed, aspect}) {
     }
   }
   g.putImageData(image,0,0);
-  return {focus,waterline,flow,windline,horizon,falls,snowy,clouds,beacon,surf,sun:sunAt};
+  // Read the map back as one class per cell: 0 sky, 1 cloud, 2 water, 3 leaf, 4 grass, 5 falls, 6 solid.
+  const md=m.getImageData(0,0,mw,mh).data,cells=new Uint8Array(mw*mh);
+  const ref=Object.values(TAGS).map(rgb);
+  for(let i=0;i<cells.length;i++){
+    let best=0,bd=1e9;
+    for(let k=0;k<ref.length;k++){
+      const a=md[i*4]-ref[k][0],b=md[i*4+1]-ref[k][1],c=md[i*4+2]-ref[k][2],d=a*a+b*b+c*c;
+      if(d<bd){bd=d;best=k}
+    }
+    cells[i]=best;
+  }
+  mc.width=1;
+  return {focus,waterline,flow,windline,horizon,falls,snowy,clouds,beacon,surf,sun:sunAt,chimneys,windmill,mask:{w:mw,h:mh,c:cells}};
 }
 
 // The worker paints the finished picture once, then plans how to repaint it in
@@ -1139,6 +1187,7 @@ function prepare(o, make) {
   const {width:W,height:H}=o;
   const master=make(W,H);
   const scene=compose(master,o);
+  const M=scene.mask;delete scene.mask;
   if(o.still)return {scene,master,plan:null};
   const s=Math.sqrt(W*H/1e6),{sin,cos,atan2,abs,min,max,PI}=Math;
   let state=(Math.imul(o.seed|0,2654435761)>>>0)||7;
@@ -1205,7 +1254,10 @@ function prepare(o, make) {
     {sp:8.4,w:13,l:31,a:.9,keep:.5,lo:6,hi:30,start:10.4,dur:5.8,ord:[.22,.55,.25]},
     {sp:4.9,w:7.6,l:18,a:.92,keep:.7,lo:6,hi:30,start:15,dur:6.2,ord:[.15,.55,.3]},
     {sp:3.2,w:4.8,l:11,a:.95,keep:.45,lo:6,hi:26,start:20,dur:6.4,ord:[.12,.5,.38]},
-    {sp:2.1,w:3,l:6.8,a:.97,keep:.12,lo:10,hi:40,start:25,dur:7,ord:[.1,.5,.4]}
+    {sp:2.1,w:3,l:6.8,a:.97,keep:.12,lo:10,hi:40,start:25,dur:7,ord:[.1,.5,.4]},
+    // The last touches are a rigger's: only where the motif has fine detail,
+    // small enough to carry a window, a wing or a thread of water.
+    {sp:1.4,w:2.2,l:5,a:.96,keep:0,lo:9,hi:34,start:30.5,dur:6,ord:[.1,.5,.4],mode:1}
   ];
   const levelOf=sp=>min(7,max(0,Math.floor(Math.log2(sp*.5))));
   function load(p,x,y,spread){
@@ -1231,7 +1283,7 @@ function prepare(o, make) {
     }
     const len=L.l*s*(.7+R()*.6),wid=L.w*s*(.8+R()*.4),ap=min(7,p+1);
     const ang=angle(ap,x,y,fine)+(R()-.5)*.22;
-    return [0,x,y,len,wid,ang,li<5?bend(ap,x,y,len,ang,fine):0,R()*997,0,L.a*(.88+R()*.12),...col];
+    return [0,x,y,len,wid,ang,li<5?bend(ap,x,y,len,ang,fine):0,R()*997,L.mode||0,L.a*(.88+R()*.12),...col];
   }
   const strokes=[];
   layers.forEach((L,li)=>{
@@ -1290,6 +1342,16 @@ function prepare(o, make) {
   // x,y,vx,vy | len,wid,angle,period | phase,alpha,kind,seed | spin,side,flap,0
   // kinds: 0 glint, 1 falling water, 2 spray, 3 rain, 4 snow, 5 gust, 6 cloud,
   // 7 fog bank, 8 beam, 9 surf, 10 wing, 11 lamp, 12 splash
+  // The map of the picture: what kind of thing lies under each point.
+  const cls=(x,y)=>M.c[min(M.h-1,max(0,(y*M.h/H)|0))*M.w+min(M.w-1,max(0,(x*M.w/W)|0))];
+  const DIRS=[[1,0],[-1,0],[0,1],[0,-1],[.7,.7],[-.7,.7],[.7,-.7],[-.7,-.7]];
+  function room(x,y,c,lim){
+    const st=W/M.w;let best=lim;
+    for(const [dx,dy] of DIRS)for(let d=st;d<best;d+=st)if(cls(x+dx*d,y+dy*d)!==c){best=d;break}
+    return best;
+  }
+  // A moving touch stays on its own ground for the whole of its path.
+  const along=(x,y,dx,dy,c,r=0)=>{for(let f=0;f<=1;f+=.25)if(room(x+dx*f,y+dy*f,c,r+.01)<r||cls(x+dx*f,y+dy*f)!==c)return false;return true};
   const live=[],n=o.small?.6:1,k9=H/900;
   const add=(...a)=>{while(a.length<16)a.push(0);live.push(a)};
   function calm(x,y){
@@ -1302,41 +1364,33 @@ function prepare(o, make) {
     }
     return D<95;
   }
-  const wet=o.weather==='lluvia',misty=o.weather==='niebla';
+  const wet=o.weather==='lluvia',misty=o.weather==='niebla',windDir=R()<.5?-1:1;
   if(scene.waterline<.98)for(let k=0,tries=0;k<260*n&&tries<4000;tries++){
     const y=(scene.waterline+.008+R()*(.99-scene.waterline))*H,x=R()*W,P=2.4+R()*3,vx=(R()-.5)*16*s;
-    if(inFalls(x,y)||!calm(x,y)||!calm(x+vx*P,y))continue;
-    const depth=(y-water)/(H-water);
-    add(x,y,vx,0,(10+R()*28)*s*(.45+depth),(1.6+R()*2.2)*s*(.6+depth*.7),(R()-.5)*.08,P,R(),.45+R()*.4,0,R());k++;
+    const depth=(y-water)/(H-water),gl=(10+R()*28)*s*(.45+depth);
+    if(!calm(x,y)||!along(x,y,vx*P,0,2,gl*.6))continue;
+    add(x,y,vx,0,gl,(1.6+R()*2.2)*s*(.6+depth*.7),(R()-.5)*.08,P,R(),.45+R()*.4,0,R());k++;
   }
   for(const [x0,x1,y0,y1] of falls){
     for(let k=0;k<(x1-x0)*(y1-y0)/(600*s*s)*n;k++){
       const x=x0+(x1-x0)*(.04+.92*R()),y=y0+(y1-y0)*R()*.82,vy=(70+R()*150)*s,P=min(.8+R()*1.6,(y1-y)/vy);
       if(P>.35)add(x,y,0,vy,(22+R()*60)*s,(1.6+R()*3)*s,PI/2,P,R(),.35+R()*.45,1,R());
     }
-    for(let k=0;k<max(2,(x1-x0)/(34*s))*n;k++)
-      add(x0+(x1-x0)*R(),y1-R()*14*s,(R()-.5)*12*s,-(5+R()*14)*s,(50+R()*90)*s,(20+R()*34)*s,(R()-.5)*.6,5+R()*5,R(),.14+R()*.14,2,R());
-  }
-  if(scene.flow==='grass'&&scene.windline<.92)for(let k=0;k<14*n;k++)
-    add(R()*W,(scene.windline+.05+R()*(.9-scene.windline))*H,(26+R()*36)*s,0,(90+R()*150)*s,(8+R()*14)*s,(R()-.5)*.1,6+R()*6,R(),.12+R()*.08,5,R());
-  // Clouds are repainted as they drift: each stroke carries the paint it was loaded with.
-  const clouds=scene.clouds.filter(([x,y])=>x>-.05&&x<1.05&&y*H<sky);
-  const breeze=(R()<.5?-1:1)*(8+R()*8)*s;
-  if(clouds.length)for(let k=0;k<(wet?170:130)*n;k++){
-    const [cx,cy,sz]=clouds[Math.floor(R()*clouds.length)],r=sz*H,a=R()*2*PI,f=Math.sqrt(R())*.8;
-    const x=cx*W+cos(a)*r*f,y=cy*H+sin(a)*r*f*.5;
-    if(y<0||y>sky||x<0||x>W)continue;
-    const len=r*(.45+R()*.8);
-    add(x,y,breeze*(.7+R()*.6),0,len,len*(.16+R()*.16),-.16+R()*.26,8+R()*7,R(),.35+R()*.3,6,R());
   }
   if(misty)for(let k=0;k<24*n;k++)
     add(R()*W,(scene.horizon*.55+R()*(1-scene.horizon*.55))*H,(R()<.5?-1:1)*(6+R()*9)*s,0,(260+R()*280)*s,(46+R()*70)*s,(R()-.5)*.06,16+R()*10,R(),.11+R()*.09,7,R());
   if(scene.beacon){
-    // The lighthouse turns: two beams sweep across, the lamp flashes when one faces us.
-    const [bx,by,bw]=scene.beacon,x=bx*W,y=by*H,vis=o.night||misty||wet?1:o.weather==='dorado'?.75:.45,spin=2*PI/8;
+    // The lighthouse turns: two cones of light sweep round, each one a fan of
+    // long strokes widening with distance, and the lamp flares as one faces us.
+    const [bx,by,bw]=scene.beacon,x=bx*W,y=by*H,vis=o.night||misty||wet?1:o.weather==='dorado'?.9:.8,spin=2*PI/9;
+    const reach=min(W*.46,620*s);
     for(const half of [0,.5]){
-      for(let k=0;k<9;k++)add(x,y,0,0,min(W*.26,340*s)*(.5+R()*.55),(5+R()*8)*s,.02+R()*.05,1e3,half,(.14+R()*.13)*vis,8,R(),spin,R()*.4);
-      add(x,y,0,0,bw*H*3.2,bw*H*2.2,0,1e3,half,.6*vis,11,R(),spin);
+      for(let j=0;j<12;j++){
+        const f=(j+.5)/12;
+        for(let k=0;k<3;k++)add(x,y,0,0,reach*.15*(1+R()*.35),(5+f*58)*s*(.65+R()*.5),.035+(R()-.5)*.05,1e3,half,(.13+R()*.08)*vis*(1-f*.6),8,R(),spin,f*reach);
+      }
+      add(x,y,0,0,bw*H*2.6,bw*H*1.5,0,1e3,half,.85*vis,11,R(),spin);
+      add(x,y,0,0,bw*H*5.5,bw*H*2.6,0,1e3,half,.28*vis,11,R(),spin);
     }
   }
   for(let k=0;scene.surf.length&&k<90*n;k++){
@@ -1360,8 +1414,9 @@ function prepare(o, make) {
         add(R()*W*1.2,(R()*1.3-.45)*H,vx,vy,(30+R()*46)*s,(1.4+R()*1.2)*s,atan2(vy,vx),.45+R()*.5,R(),.22+R()*.2,3,R());
       }
       if(scene.waterline<.98)for(let k=0;k<110*n;k++){
-        const y=(scene.waterline+.01+R()*(.98-scene.waterline))*H;
-        add(R()*W,y,0,0,(6+R()*12)*s*(.5+(y-water)/(H-water)),(1.6+R()*2)*s,0,.5+R()*.6,R(),.5+R()*.3,12,R());
+        const y=(scene.waterline+.01+R()*(.98-scene.waterline))*H,x=R()*W;
+        if(!along(x,y,0,0,2,14*s))continue;
+        add(x,y,0,0,(6+R()*12)*s*(.5+(y-water)/(H-water)),(1.6+R()*2)*s,0,.5+R()*.6,R(),.5+R()*.3,12,R());
       }
     }
     // Veils of rain or snow sweeping across the distance.
@@ -1370,16 +1425,19 @@ function prepare(o, make) {
   }
   // Flocks cross the sky, wings beating, and a few birds wheel overhead.
   const fair=!wet&&!o.night;
-  if(fair&&o.place!=='jardin'){
-    for(let f=0;f<3;f++){
-      const dir=R()<.5?1:-1,speed=(32+R()*26)*s,P=W*1.45/speed,phase=R(),y0=(.06+R()*.22)*H,birds=3+Math.floor(R()*5);
+  if(fair){
+    // Skeins of birds in loose V's, each bird rising and sinking a little as it beats.
+    for(let f=0;f<5;f++){
+      const dir=R()<.5?1:-1,speed=(30+R()*30)*s,P=W*1.5/speed,phase=R(),y0=(.05+R()*.26)*H,birds=4+Math.floor(R()*7),near=.75+R()*.6;
       for(let j=0;j<birds;j++){
-        const x=(dir>0?-.25*W:1.25*W)-dir*j*(14+R()*12)*s,y=y0+(R()-.5)*34*s+j*5*s,len=(7+R()*5)*s,wid=(1.8+R()*.8)*s,flap=7+R()*3,seed=R();
-        for(const side of [-1,1])add(x,y,dir*speed,0,len,wid,0,P,phase,.85,10,seed,0,side,flap);
+        const rank=Math.ceil(j/2),arm=j%2?1:-1;
+        const x=(dir>0?-.25*W:1.25*W)-dir*rank*(15+R()*7)*s*near,y=y0+arm*rank*(8+R()*4)*s*near+(R()-.5)*6*s;
+        const len=(10+R()*6)*s*near,wid=(2.2+R()*.9)*s*near,flap=6.5+R()*3,seed=R();
+        for(const side of [-1,1])add(x,y,dir*speed,0,len,wid,0,P,phase,.9,10,seed,0,side,flap,(3+R()*6)*s);
       }
     }
-    // Gulls circle the lighthouse; elsewhere a pair of birds rides the air high up.
-    const b=scene.beacon,count=b?4:2;
+    // Gulls circle the lighthouse; elsewhere a few birds ride the air high up.
+    const b=scene.beacon,count=b?6:3;
     for(let j=0;j<count;j++){
       const cx=b?b[0]*W+(R()-.6)*80*s:(.2+R()*.6)*W,cy=b?b[1]*H+(R()-.3)*60*s:(.1+R()*.16)*H;
       const rx=(40+R()*80)*s,len=(8+R()*6)*s,wid=(1.8+R()*.8)*s,spin=(R()<.5?-1:1)*(.22+R()*.2),seed=R(),phase=R();
@@ -1389,14 +1447,15 @@ function prepare(o, make) {
   // Crests of the swell roll slowly in toward the shore.
   if(scene.waterline<.98)for(let k=0,tries=0;k<80*n&&tries<2000;tries++){
     const y=(scene.waterline+.02+R()*(.95-scene.waterline))*H,x=R()*W,depth=(y-water)/(H-water),P=4+R()*3.5,vy=(4+R()*8)*s*(.4+depth);
-    if(inFalls(x,y)||!calm(x,y)||!calm(x,y+vy*P))continue;
-    add(x,y,(R()-.5)*8*s,vy,(40+R()*80)*s*(.35+depth),(2+R()*3)*s*(.5+depth),(R()-.5)*.06,P,R(),.28+R()*.25,9,R());k++;
+    const sl=(40+R()*80)*s*(.35+depth),vx=(R()-.5)*8*s;
+    if(!calm(x,y)||!along(x,y,vx*P,vy*P,2,sl*.6))continue;
+    add(x,y,vx,vy,sl,(2+R()*3)*s*(.5+depth),(R()-.5)*.06,P,R(),.28+R()*.25,9,R());k++;
   }
   // Grass and leaves in the foreground bend in waves of wind.
   const ground=scene.flow==='grass'?Math.max(.6,scene.windline+.08):.78;
-  for(let k=0,tries=0;k<240*n&&tries<3000;tries++){
+  for(let k=0,tries=0;k<90*n&&tries<3000;tries++){
     const x=R()*W,y=(ground+R()*(1.02-ground))*H,c=at(2,x,min(H-1,y));
-    if(!(c[1]>c[2]+6&&c[1]>c[0]*.72)||inFalls(x,y))continue;
+    if(!(c[1]>c[2]+6&&c[1]>c[0]*.72)||(cls(x,y)!==4&&cls(x,y)!==3))continue;
     const near=(y/H-ground)/(1-ground);
     add(x,y,0,0,(22+R()*50)*s*(.5+near),(2+R()*2.5)*s*(.6+near),-PI/2+(R()-.5)*.6,5+R()*4,R(),.5+R()*.3,14,R(),1.3+R()*.8,0,.07+R()*.1);k++;
   }
@@ -1405,15 +1464,95 @@ function prepare(o, make) {
     const [sx,sy,sr]=scene.sun;
     for(let k=0;k<16;k++)add(sx*W,sy*H,0,0,(60+R()*120)*s,(6+R()*10)*s,R()*2*PI,6+R()*5,R(),(o.night?.05:.08)+R()*.06,15,R(),(R()<.5?-1:1)*(.015+R()*.02),sr*H*(1.3+R()*.8));
   }
-  const liveBuf=new Float32Array(live.flat());
-  return {scene,master,plan:{paint:pack(strokes),retouch:{...pack(retouch),loop},live:{buf:liveBuf,n:live.length},liveFrom:layers.at(-2).start*pace}};
+  const spots=c=>{const out=[];for(let i=0;i<M.c.length;i++)if(M.c[i]===c)out.push(i);return out};
+  const spot=list=>{const i=list[Math.floor(R()*list.length)];return [(i%M.w+R())*W/M.w,(Math.floor(i/M.w)+R())*H/M.h]};
+  const season=o.season;
+  // Leaves and petals let go of the trees and tumble down in the wind.
+  const trees=spots(3).filter(i=>Math.floor(i/M.w)<M.h*.82);
+  if(trees.length&&!(scene.snowy&&wet)){
+    const fallCols=[[.78,.32,.12],[.92,.56,.16],[.68,.2,.1],[.95,.76,.32],[.55,.22,.12]];
+    const springCols=[[.98,.78,.84],[1,.95,.93],[.95,.6,.74],[.99,.88,.6]];
+    const summerCols=[[.5,.62,.26],[.66,.72,.3],[.95,.9,.6]];
+    const winterCols=[[.56,.42,.26],[.7,.56,.36],[.46,.34,.22]];
+    const cols=season==='otono'?fallCols:season==='primavera'?springCols:season==='invierno'?winterCols:summerCols;
+    const count=(season==='otono'?70:season==='primavera'?55:26)*n*(wet?.6:1);
+    for(let k=0;k<count;k++){
+      const [x,y]=spot(trees),P=7+R()*7,len=(5+R()*5)*s,c=cols[Math.floor(R()*cols.length)];
+      add(x,y,windDir*(8+R()*22)*s,(16+R()*24)*s,len,len*(.45+R()*.2),R()*PI,P,R(),.9,16,R(),(R()-.5)*4,c[0],c[1],c[2]);
+    }
+  }
+  // Smoke curls out of the chimneys and leans with the wind.
+  const smoky=season==='invierno'||season==='otono'||o.night||misty||R()<.5;
+  if(smoky)scene.chimneys.slice(0,6).forEach(([cx,cy,cw])=>{
+    const x=cx*W,y=cy*H,sz=Math.max(.5,Math.min(1.6,cw*H/(40*s)));
+    for(let k=0;k<16;k++)add(x,y,windDir*(5+R()*7)*s*sz,-(12+R()*8)*s*sz,(6+R()*5)*s*sz,(4+R()*3)*s*sz,-PI/2,6+R()*3,k/16+R()*.04,(.26+R()*.14)*(o.night?.7:1),18,R());
+  });
+  // The windmill's sails turn steadily in the breeze.
+  if(scene.windmill){
+    const w=scene.windmill,spin=windDir*2*PI/(2.6+R()*1.4);
+    for(let j=0;j<16;j++){
+      const a=j*2*PI/16,f=R()*.76,c=w.dark.map((v,i)=>(v+(w.milk[i]-v)*f)/255);
+      add(w.x*W,w.y*H,w.rx*H,w.ry*H,w.len*H,w.wid*H,a,1e3,0,1,19,R(),spin,c[0],c[1],c[2]);
+    }
+  }
+  // Now and then something touches still water and rings spread out.
+  const pools=spots(2);
+  if(!wet&&pools.length)for(let k=0,tries=0;k<14*n&&tries<600;tries++){
+    const [x,y]=spot(pools);
+    if(cls(x,y)!==2||!calm(x,y))continue;
+    const depth=Math.max(0,(y-sky)/(H-sky));
+    for(const side of [-1,1])add(x,y+side*(1+depth*3)*s,0,0,(7+R()*9)*s*(.4+depth),(1.4+R())*s,0,5+R()*6,R(),.55,12,R(),0,side,.4);
+    k++;
+  }
+  // Additive light is drawn last, over everything else.
+  const glowing=e=>e[10]===8||e[10]===11||e[10]===15;
+  const ordered=[...live.filter(e=>!glowing(e)),...live.filter(glowing)];
+  const liveBuf=new Float32Array(ordered.flat());
+
+  // The finished painting never sets: water, leaves, grass, cloud and falling water
+  // are covered with strokes of their own paint that ripple, sway, churn and pour.
+  // x,y,len,wid | ang,kind,depth,room | seed,alpha,top,bottom
+  // kinds: 0 water, 1 leaves, 2 grass, 3 cloud, 4 falls
+  const field=[],thin=o.small?1.45:1;
+  for(const [c,kind,spc] of [[1,3,10],[2,0,6.2],[4,2,6],[3,1,5.2],[5,4,4.4]]){
+    const sp=spc*s*thin;
+    for(let y=sp*R();y<H;y+=sp)for(let x=sp*R();x<W;x+=sp){
+      const X=x+(R()-.5)*sp,Y=y+(R()-.5)*sp;
+      if(cls(X,Y)!==c)continue;
+      // Keep clear of whatever stands in front: the map is only good to a cell.
+      const rm=room(X,Y,c,32*s)-W/M.w*.75;
+      if(rm<2*s)continue;
+      const depth=kind===3?Y/max(1,sky):min(1,max(0,(Y-sky)/(H-sky)));
+      let len,wid,ang,alpha,top=0,bottom=H;
+      if(kind===0){
+        if(depth<.025)continue;
+        len=(9+R()*18)*s*(.35+depth*.9);wid=(1.8+R()*2.4)*s*(.5+depth*.8);ang=(R()-.5)*.08;alpha=.7+R()*.25;
+      }else if(kind===1){
+        len=(5+R()*8)*s;wid=(2.2+R()*2.6)*s;ang=angle(2,X,Y,true)+(R()-.5)*.5;alpha=.85+R()*.15;
+      }else if(kind===2){
+        if(depth<.06)continue;
+        len=(10+R()*22)*s*(.35+depth);wid=(1.5+R()*1.8)*s*(.6+depth*.6);ang=-PI/2+(R()-.5)*.7;alpha=.8+R()*.2;
+      }else if(kind===3){
+        len=(16+R()*30)*s;wid=(6+R()*9)*s;ang=-.12+(R()-.5)*.4;alpha=.6+R()*.3;
+      }else{
+        const f=falls.find(f=>X>=f[0]-2&&X<=f[1]+2&&Y>=f[2]-2&&Y<=f[3]+2);
+        top=f?f[2]:Y-60*s;bottom=f?f[3]:Y+60*s;
+        len=(14+R()*26)*s;wid=(1.8+R()*2.6)*s;ang=PI/2+(R()-.5)*.04;alpha=.65+R()*.3;
+      }
+      len=min(len,rm*1.4);wid=min(wid,rm*.9);
+      field.push(X,Y,len,wid,ang,kind,depth,rm,R(),alpha,top,bottom);
+    }
+  }
+  const sunAt=scene.sun&&!wet&&!misty?[scene.sun[0]*W,o.night?.55:o.weather==='dorado'?1:.8]:[0,0];
+  return {scene,master,plan:{paint:pack(strokes),retouch:{...pack(retouch),loop},live:{buf:liveBuf,n:ordered.length,glow:ordered.findIndex(glowing)},
+    field:{buf:new Float32Array(field),n:field.length/12},wind:windDir,sun:sunAt,liveFrom:layers.at(-3).start*pace}};
 }
 function studio() {
   onmessage=({data})=>{
     const result=prepare(data,(w,h)=>new OffscreenCanvas(w,h));
     result.master=result.master.transferToImageBitmap();
     const moving=[result.master];
-    if(result.plan)for(const k of ['paint','retouch','live'])moving.push(result.plan[k].buf.buffer);
+    if(result.plan)for(const k of ['paint','retouch','live','field'])moving.push(result.plan[k].buf.buffer);
     postMessage(result,moving);
   };
 }
@@ -1490,17 +1629,35 @@ void main(){
   else if(kind==6.){at=o;rv=.35;fs=.62;}
   else if(kind==7.){rv=.4;fs=.58;}
   else if(kind==9.){rv=.4;fs=.5;}
-  else if(kind==12.){rv=.15;fs=.35;}
+  else if(kind==12.){
+    float act=l_d.z>0.?l_d.z:1.,k=clamp(tau/act,0.,1.);
+    len*=.25+1.4*k;pos.y+=l_d.y*len*.1;
+    rv=0.;env=smoothstep(0.,.1,k)*(1.-smoothstep(.45,1.,k))*step(tau,act);
+  }
   else if(kind==8.||kind==11.){
-    float th=u_time*l_d.x+l_c.x*6.2832,cs=cos(th);
+    // The lamp turns about a vertical axis: seen from the side a beam is long,
+    // swinging towards us it shortens and the lamp flares.
+    float th=u_time*l_d.x+l_c.x*6.2832,cs=cos(th),sn=sin(th);
     if(kind==8.){
-      ang=cs>0.?l_b.z:3.14159-l_b.z;
-      len*=.1+.9*abs(cs);
-      pos=o+vec2(cos(ang),sin(ang))*(len*.5+l_d.y*len);
-      wid*=1.+l_d.y*1.6;
-      alpha*=.3+.7*abs(cs);
-    }else alpha*=.2+.8*pow(max(0.,sin(th)),3.);
+      ang=cs>=0.?l_b.z:3.14159-l_b.z;
+      len*=.12+.88*abs(cs);
+      pos=o+vec2(cos(ang),sin(ang))*(l_d.y*abs(cs)+len*.5);
+      alpha*=(.2+.8*abs(cs))*(sn>0.?1.:.45);
+    }else alpha*=.1+.9*pow(max(0.,sn),5.);
     at=o;rv=0.;env=1.;
+  }else if(kind==16.){
+    float turn=sin(u_time*2.1+l_c.w*17.);
+    pos.x+=sin(u_time*1.3+l_c.w*40.)*len*2.6;
+    ang=l_b.z+u_time*l_d.x;wid*=.3+.7*abs(turn);
+    rv=0.;env=smoothstep(0.,.08,tau)*(1.-smoothstep(.82,1.,tau));
+  }else if(kind==18.){
+    wid*=1.+tau*2.8;len*=1.+tau*1.7;
+    pos.x+=sin(u_time*.7+l_c.w*20.+tau*3.)*len*.4*tau;
+    ang=atan(l_a.w,l_a.z)+sin(u_time*.5+l_c.w*9.+tau*2.)*.4;
+    at=o;rv=.12;env=smoothstep(0.,.1,tau)*(1.-smoothstep(.3,1.,tau));
+  }else if(kind==19.){
+    float a=l_b.z+u_time*l_d.x;
+    pos=o+vec2(cos(a)*l_a.z,sin(a)*l_a.w);ang=a+.11;at=o;rv=0.;env=1.;
   }else if(kind==13.){
     float th=u_time*l_d.x+l_c.x*6.2832;
     pos=o+vec2(cos(th)*l_a.z,sin(th)*l_a.w);at=pos;
@@ -1519,6 +1676,7 @@ void main(){
     float fl=.12+.45*sin(u_time*l_d.z+l_c.w*6.2832);
     ang=l_d.y>0.?-fl:3.14159+fl;
     pos+=vec2(cos(ang),sin(ang))*len*.46;
+    pos.y+=sin(u_time*.8+l_c.w*30.)*l_d.w;
     rv=0.;env=smoothstep(0.,.03,tau)*(1.-smoothstep(.97,1.,tau));
   }
   if(env<0.)env=smoothstep(0.,.06,tau)*(1.-smoothstep(fs,1.,tau));
@@ -1537,6 +1695,9 @@ void main(){
   else if(kind==10.||kind==13.)c=base*.28;
   else if(kind==14.)c=base*1.08+.02;
   else if(kind==15.)c=mix(base,vec3(1.,.95,.8),.6);
+  else if(kind==16.)c=l_d.yzw*(1.-.55*u_night)*(.8+.3*abs(sin(u_time*2.1+l_c.w*17.)));
+  else if(kind==18.)c=mix(base,mix(vec3(.84,.82,.8),vec3(.4,.44,.55),u_night),.72);
+  else if(kind==19.)c=l_d.yzw*(1.-.35*u_night);
   else c=base+.24;
   vec2 dir=vec2(cos(ang),sin(ang)),nor=vec2(-dir.y,dir.x);
   float u=mix(-1.1,1.12,a_q.x*.5+.5),v=a_q.y*1.28;
@@ -1565,6 +1726,93 @@ void main(){
   a*=1.-smoothstep(v_k.y-.3,v_k.y,u+(hair-.5)*.2);
   float bead=smoothstep(.15,.7,v)*(1.-smoothstep(.7,1.,v));
   vec3 c=v_col.rgb*(1.+(streak-.5)*.1)+bead*.05;
+  o=vec4(c,v_col.a*a);
+}`;
+  // The living painting: strokes that pick up the paint already on the canvas
+  // and move it. Water travels in waves, leaves stir in gusts, grass bends from
+  // the root, cloud turns over itself and falling water slides down.
+  const fieldVS=`#version 300 es
+layout(location=0) in vec2 a_q;
+layout(location=1) in vec4 f_a;
+layout(location=2) in vec4 f_b;
+layout(location=3) in vec4 f_c;
+uniform vec2 u_size,u_sun;uniform float u_time,u_fade,u_night,u_wind;
+out vec2 v_uv,v_dim,v_k;out vec4 v_col;out vec3 v_src;
+${noise}
+void main(){
+  vec2 o=f_a.xy,pos=o,home=o;
+  float len=f_a.z,wid=f_a.w,ang0=f_b.x,ang=ang0,kind=floor(f_b.y+.5),depth=f_b.z,room=f_b.w,seed=f_c.x,alpha=f_c.y;
+  float t=u_time,sc=u_size.y/900.,gain=1.;
+  vec3 lift=vec3(0.);
+  if(kind==0.){
+    float ph=34./(depth+.12)-t*1.15+sin(o.x/(150.*sc)+seed*2.)*.8+n1(o.x/(70.*sc)+t*.15)*1.6;
+    float ph2=o.x/(22.*sc*(.25+depth))+o.y/(8.*sc)-t*1.9;
+    float A=(.5+4.5*depth)*sc;
+    vec2 d=vec2(cos(ph)*.8+sin(ph2)*.3,sin(ph)*.4)*A;
+    d*=min(1.,room*.3/max(length(d),.001));
+    pos+=d;home=o-d*.6;
+    ang+=.09*cos(ph)+.04*sin(ph2);
+    float crest=pow(max(0.,sin(ph+.9)),4.);
+    len*=1.+.2*crest;
+    gain=1.+crest*.13*(1.-u_night*.4)-.05*pow(max(0.,-sin(ph+.9)),2.);
+    float col=abs(o.x-u_sun.x)/(u_size.x*(.035+depth*.15));
+    if(col<1.)lift=vec3(1.,.93,.75)*pow(max(0.,sin(ph2*1.7+ph*2.+seed*6.)),14.)*(1.-col)*u_sun.y*.7;
+  }else if(kind==1.){
+    float gust=smoothstep(.35,.9,n1(o.x/(240.*sc)-t*.3*u_wind+o.y/(700.*sc))*.75+n1(t*.11+seed*.2)*.25);
+    float fl=sin(t*(2.2+seed*3.)+seed*61.),fl2=sin(t*(3.9+seed*2.)+seed*17.);
+    float A=min(1.,room/(6.*sc))*sc;
+    vec2 d=vec2(u_wind*(.4+gust*3.)+fl*.8*(.35+gust),fl2*.7*(.3+gust))*A;
+    pos+=d*min(1.,room*.4/max(length(d),.001));
+    ang+=(fl*.14+u_wind*.2)*(.3+gust);
+    gain=1.+.16*gust*max(0.,fl2)+.03*fl;
+  }else if(kind==2.){
+    float gust=smoothstep(.3,.9,n1(o.x/(320.*sc)-t*.4*u_wind+o.y/(260.*sc)));
+    float fl=sin(t*(1.6+seed*1.4)+o.x/(40.*sc)+seed*20.);
+    vec2 root=o-vec2(cos(ang0),sin(ang0))*len*.5;
+    ang+=u_wind*(.05+.38*gust)*(.5+depth*.8)+fl*.06;
+    pos=root+vec2(cos(ang),sin(ang))*len*.5;
+    gain=1.+.18*gust;
+  }else if(kind==3.){
+    float a=t*(.08+seed*.07)+seed*40.;
+    vec2 d=vec2(sin(a)*.9+sin(t*.04+o.y/(80.*sc))*.6*u_wind,cos(a*1.3)*.4)*wid;
+    pos+=d*min(1.,room*.45/max(length(d),.001));
+    ang+=sin(a*.7)*.12;
+    gain=1.+.04*sin(a*1.7);
+  }else{
+    float D=(26.+seed*44.)*sc,P=D/((70.+seed*110.)*sc),tau=fract(t/P+seed*7.3);
+    home=vec2(o.x,o.y-D*.5);pos=home+vec2(0.,tau*D);
+    alpha*=smoothstep(0.,.25,tau)*(1.-smoothstep(.65,1.,tau));
+    alpha*=smoothstep(f_c.z,f_c.z+len*.5,pos.y-len*.4)*(1.-smoothstep(f_c.w-len*.5,f_c.w,pos.y+len*.4));
+    gain=1.04+.08*seed;lift=vec3(.03);
+  }
+  float u=mix(-1.1,1.12,a_q.x*.5+.5),v=a_q.y*1.28;
+  vec2 dir=vec2(cos(ang),sin(ang)),nor=vec2(-dir.y,dir.x),d0=vec2(cos(ang0),sin(ang0)),n0=vec2(-d0.y,d0.x);
+  vec2 p=pos+dir*u*len*.5+nor*v*wid*.5;
+  v_src=vec3(home+d0*u*f_a.z*.5+n0*v*wid*.5,gain);
+  v_uv=vec2(u,v);v_dim=vec2(len,wid);v_k=vec2(seed*997.,2.);
+  v_col=vec4(lift,alpha*u_fade);
+  gl_Position=vec4(p.x/u_size.x*2.-1.,1.-p.y/u_size.y*2.,0.,1.);
+}`;
+  const fieldFS=`#version 300 es
+precision highp float;
+in vec2 v_uv,v_dim,v_k;in vec4 v_col;in vec3 v_src;
+uniform sampler2D u_canvas;uniform vec2 u_size;
+out vec4 o;
+${noise}
+void main(){
+  float u=v_uv.x,v=v_uv.y,seed=v_k.x;
+  float hairs=clamp(v_dim.y*.42,3.,28.),bv=(v*.5+.5)*hairs;
+  float hair=h1(floor(bv)+seed*1.37),streak=n1(bv*1.6+seed*3.1);
+  float prof=mix(.7,1.,smoothstep(-1.,-.5,u))*mix(1.,.5,smoothstep(.3,1.12,u));
+  float rag=(n1(u*v_dim.x*.07+seed*5.3)-.5)*.3+(n1(u*v_dim.x*.21+seed)-.5)*.12;
+  float a=1.-smoothstep(.6,1.,abs(v)/prof+rag);
+  float lead=-1.+(1.-sqrt(max(0.,1.-v*v*.6)))*.24+(streak-.5)*.1;
+  a*=smoothstep(lead-.06,lead+.2,u);
+  float end=.55+.55*hair;
+  a*=1.-smoothstep(end-.3,end,u);
+  float bead=smoothstep(.15,.7,v)*(1.-smoothstep(.7,1.,v));
+  vec2 q=clamp(v_src.xy/u_size,vec2(0.),vec2(1.));
+  vec3 c=texture(u_canvas,vec2(q.x,1.-q.y)).rgb*v_src.z*(1.+(streak-.5)*.06)+v_col.rgb+bead*.025;
   o=vec4(c,v_col.a*a);
 }`;
   // A primed canvas: a faint weave under the first washes.
@@ -1599,7 +1847,7 @@ void main(){o=vec4(texture(u_tex,v_uv).rgb,1.);}`;
     if(!gl.getProgramParameter(p,gl.LINK_STATUS)&&!gl.isContextLost())throw new Error(gl.getProgramInfoLog(p));
     return {p,u:n=>names[n]??=gl.getUniformLocation(p,n)};
   }
-  const strokeP=build(strokeVS,strokeFS),liveP=build(liveVS,liveFS),blitP=build(blitVS,blitFS),primeP=build(blitVS,primeFS);
+  const strokeP=build(strokeVS,strokeFS),liveP=build(liveVS,liveFS),fieldP=build(fieldVS,fieldFS),blitP=build(blitVS,blitFS),primeP=build(blitVS,primeFS);
   const geometry=(data)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);return b};
   const strip=geometry(new Float32Array(Array.from({length:9},(_,i)=>[i/8,-1,i/8,1]).flat()));
   const quad=geometry(new Float32Array([-1,-1,1,-1,-1,1,1,1]));
@@ -1616,7 +1864,9 @@ void main(){o=vec4(texture(u_tex,v_uv).rgb,1.);}`;
   }
   const strokeAttribs=[[4,gl.FLOAT,false,0],[4,gl.FLOAT,false,16],[2,gl.FLOAT,false,32],[4,gl.UNSIGNED_BYTE,true,40]];
   const sets={paint:vao(strip,48,strokeAttribs),retouch:vao(strip,48,strokeAttribs),
-    live:vao(quad,64,[[4,gl.FLOAT,false,0],[4,gl.FLOAT,false,16],[4,gl.FLOAT,false,32],[4,gl.FLOAT,false,48]])};
+    live:vao(quad,64,[[4,gl.FLOAT,false,0],[4,gl.FLOAT,false,16],[4,gl.FLOAT,false,32],[4,gl.FLOAT,false,48]]),
+    field:vao(quad,48,[[4,gl.FLOAT,false,0],[4,gl.FLOAT,false,16],[4,gl.FLOAT,false,32]])};
+  let glowAt=-1,wind=1,sun=[0,0];
   function point(set,start){
     gl.bindVertexArray(set.v);gl.bindBuffer(gl.ARRAY_BUFFER,set.b);
     set.attribs.forEach(([n,type,norm,off],i)=>gl.vertexAttribPointer(i+1,n,type,norm,set.stride,start*set.stride+off));
@@ -1661,11 +1911,12 @@ void main(){o=vec4(texture(u_tex,v_uv).rgb,1.);}`;
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,image);
     },
     load(plan){
-      for(const k of ['paint','retouch','live']){
+      for(const k of ['paint','retouch','live','field']){
         gl.bindBuffer(gl.ARRAY_BUFFER,sets[k].b);
         gl.bufferData(gl.ARRAY_BUFFER,plan[k].buf,gl.STATIC_DRAW);
         sets[k].n=plan[k].n;
       }
+      glowAt=plan.live.glow<0?plan.live.n:plan.live.glow;wind=plan.wind;sun=plan.sun;
     },
     // Lay fresh primer over whatever was on the canvas.
     prime(a){
@@ -1688,14 +1939,29 @@ void main(){o=vec4(texture(u_tex,v_uv).rgb,1.);}`;
     present(time,fade,night){
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);
       blend(false);blit(canvasTex,false);
-      if(fade<=0||!sets.live.n)return;
+      if(fade<=0)return;
       blend(true);
+      if(sets.field.n){
+        gl.useProgram(fieldP.p);
+        gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,canvasTex);
+        gl.uniform1i(fieldP.u('u_canvas'),0);gl.uniform2f(fieldP.u('u_size'),W,H);gl.uniform2f(fieldP.u('u_sun'),sun[0],sun[1]);
+        gl.uniform1f(fieldP.u('u_time'),time);gl.uniform1f(fieldP.u('u_fade'),fade);gl.uniform1f(fieldP.u('u_night'),night);gl.uniform1f(fieldP.u('u_wind'),wind);
+        point(sets.field,0);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,sets.field.n);
+      }
+      if(!sets.live.n)return;
       gl.useProgram(liveP.p);
       gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,master);
       gl.uniform1i(liveP.u('u_master'),0);gl.uniform2f(liveP.u('u_size'),W,H);
       gl.uniform1f(liveP.u('u_time'),time);gl.uniform1f(liveP.u('u_fade'),fade);gl.uniform1f(liveP.u('u_night'),night);
       point(sets.live,0);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,sets.live.n);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,glowAt);
+      if(glowAt<sets.live.n){
+        // Light adds to what is under it.
+        gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE);
+        point(sets.live,glowAt);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,sets.live.n-glowAt);
+      }
     }
   };
 }
@@ -1709,53 +1975,176 @@ const random=Math.random,chooseOne=a=>a[Math.floor(random()*a.length)];
 const compact=()=>paint.clientWidth<=700 || matchMedia('(pointer: coarse)').matches ||
   navigator.hardwareConcurrency<=4 || navigator.deviceMemory<=4;
 // Without WebGL2 the same plan is painted with plain 2D dabs. Slower and
-// simpler, but the picture still grows from the first wash to the detail.
+// simpler, but the picture still grows from the first wash to the detail, and
+// once finished a lighter share of the same moving strokes keeps it alive.
 function flatEasel(canvas){
   const g=canvas.getContext('2d',{alpha:false});
-  let W=0,H=0,image=null,pattern=null,plan=null;
+  const acc=document.createElement('canvas'),a=acc.getContext('2d',{alpha:false});
+  let W=0,H=0,image=null,pattern=null,plan=null,look=null,field=[],live=[],wind=1,sun=[0,0];
   const bytes=new Map();
-  function dab(x,y,l,r,a){
-    const c=Math.cos(a),s=Math.sin(a),dx=l*c,dy=l*s,bx=-r*s,by=r*c;
-    g.moveTo(x-dx-bx,y-dy-by);
-    g.lineTo(x+dx*.74-bx,y+dy*.74-by);
-    g.lineTo(x+dx*1.12-bx*.65,y+dy*1.12-by*.65);
-    g.lineTo(x+dx*.87,y+dy*.87);
-    g.lineTo(x+dx*1.19+bx*.29,y+dy*1.19+by*.29);
-    g.lineTo(x+dx*.72+bx,y+dy*.72+by);
-    g.lineTo(x-dx*1.05+bx,y-dy*1.05+by);
-    g.lineTo(x-dx*.82,y-dy*.82);
-    g.closePath();
+  const {sin,cos,abs,min,max,floor,pow,atan2,PI}=Math;
+  const fract=x=>x-floor(x),h1=n=>fract(sin(n*12.9898)*43758.5453);
+  const n1=x=>{const i=floor(x),f=x-i;return h1(i)+(h1(i+1)-h1(i))*f*f*(3-2*f)};
+  const step=(e0,e1,x)=>{const t=min(1,max(0,(x-e0)/(e1-e0)));return t*t*(3-2*t)};
+  function dab(c,x,y,l,r,ang){
+    const co=cos(ang),s=sin(ang),dx=l*co,dy=l*s,bx=-r*s,by=r*co;
+    c.moveTo(x-dx-bx,y-dy-by);
+    c.lineTo(x+dx*.74-bx,y+dy*.74-by);
+    c.lineTo(x+dx*1.12-bx*.65,y+dy*1.12-by*.65);
+    c.lineTo(x+dx*.87,y+dy*.87);
+    c.lineTo(x+dx*1.19+bx*.29,y+dy*1.19+by*.29);
+    c.lineTo(x+dx*.72+bx,y+dy*.72+by);
+    c.lineTo(x-dx*1.05+bx,y-dy*1.05+by);
+    c.lineTo(x-dx*.82,y-dy*.82);
+    c.closePath();
+  }
+  // Colours of the finished picture at a quarter of its size, for the moving strokes.
+  function base(x,y){
+    if(!look)return [.5,.5,.5];
+    const i=4*(min(look.height-1,max(0,(y/4)|0))*look.width+min(look.width-1,max(0,(x/4)|0))),d=look.data;
+    return [d[i]/255,d[i+1]/255,d[i+2]/255];
+  }
+  const css=(c,k=1,add=0)=>'rgb('+(min(1,c[0]*k+add)*255|0)+','+(min(1,c[1]*k+add)*255|0)+','+(min(1,c[2]*k+add)*255|0)+')';
+  function draw(c,x,y,len,wid,ang,col,alpha){
+    if(alpha<.01)return;
+    g.globalAlpha=min(1,alpha);g.fillStyle=css(col);
+    g.beginPath();dab(g,x,y,len*.45,wid*.42,ang);g.fill();
+  }
+  function moveField(t,fade){
+    const sc=H/900;
+    for(const f of field){
+      let [x,y,len,wid,ang,kind,depth,room,seed,alpha,top,bottom,col]=f,gain=1,add=0;
+      if(kind===0){
+        const ph=34/(depth+.12)-t*1.15+sin(x/(150*sc)+seed*2)*.8,A=(.5+4.5*depth)*sc;
+        x+=cos(ph)*.8*A;y+=sin(ph)*.4*A;ang+=.09*cos(ph);
+        gain=1+pow(max(0,sin(ph+.9)),4)*.13;
+        const colw=abs(f[0]-sun[0])/(W*(.035+depth*.15));
+        if(colw<1)add=pow(max(0,sin(f[0]*.05+t*2+seed*6)),14)*(1-colw)*sun[1]*.7;
+      }else if(kind===1){
+        const gust=step(.35,.9,n1(x/(240*sc)-t*.3*wind+y/(700*sc))),fl=sin(t*(2.2+seed*3)+seed*61),A=min(1,room/(6*sc))*sc;
+        x+=(wind*(.4+gust*3)+fl*.8*(.35+gust))*A;y+=sin(t*(3.9+seed*2)+seed*17)*.7*(.3+gust)*A;ang+=(fl*.14+wind*.2)*(.3+gust);gain=1+.1*gust;
+      }else if(kind===2){
+        const gust=step(.3,.9,n1(x/(320*sc)-t*.4*wind+y/(260*sc))),rx=x-cos(ang)*len*.5,ry=y-sin(ang)*len*.5;
+        ang+=wind*(.05+.38*gust)*(.5+depth*.8)+sin(t*(1.6+seed*1.4)+seed*20)*.06;
+        x=rx+cos(ang)*len*.5;y=ry+sin(ang)*len*.5;gain=1+.18*gust;
+      }else if(kind===3){
+        const q=t*(.08+seed*.07)+seed*40;x+=sin(q)*.9*wid;y+=cos(q*1.3)*.4*wid;ang+=sin(q*.7)*.12;
+      }else{
+        const D=(26+seed*44)*sc,P=D/((70+seed*110)*sc),tau=fract(t/P+seed*7.3);
+        y=y-D*.5+tau*D;alpha*=step(0,.25,tau)*(1-step(.65,1,tau));
+        if(y-len*.4<top||y+len*.4>bottom)continue;
+        add=.05;
+      }
+      draw(g,x,y,len,wid,ang,col.map(v=>v*gain+add),alpha*fade*.75);
+    }
+  }
+  function moveLive(t,fade,night){
+    for(const L of live){
+      if(L.glow!==(g.globalCompositeOperation==='lighter'))continue;
+      let [x,y,vx,vy,len,wid,ang,P,ph,alpha,kind,seed,d0,d1,d2,d3]=L.v;
+      const tau=fract(t/P+ph);let px=x+vx*tau*P,py=y+vy*tau*P,ax=px,ay=py;
+      let env=step(0,.06,tau)*(1-step(.6,1,tau)),col;
+      if(kind===4){px+=sin(t*.9+seed*40)*len*1.4;ang+=t*d0}
+      else if(kind===6){ax=x;ay=y}
+      else if(kind===12){const k=min(1,tau/(d2||1));len*=.25+1.4*k;py+=d1*len*.1;env=step(0,.1,k)*(1-step(.45,1,k))*(tau<=(d2||1)?1:0)}
+      else if(kind===8||kind===11){
+        const th=t*d0+ph*6.2832,cs=cos(th),sn=sin(th);
+        if(kind===8){ang=cs>=0?L.v[6]:PI-L.v[6];len*=.12+.88*abs(cs);px=x+cos(ang)*(d1*abs(cs)+len*.5);py=y+sin(ang)*(d1*abs(cs)+len*.5);alpha*=(.2+.8*abs(cs))*(sn>0?1:.45)}
+        else alpha*=.1+.9*pow(max(0,sn),5);
+        ax=x;ay=y;env=1;
+      }else if(kind===13){
+        const th=t*d0+ph*6.2832;px=x+cos(th)*vx;py=y+sin(th)*vy;ax=px;ay=py;
+        const fl=.1+.42*max(0,sin(t*d2+seed*6.2832))*(sin(t*.45+seed*9)>0?1:0);
+        ang=d1>0?-fl:PI+fl;px+=cos(ang)*len*.46;py+=sin(ang)*len*.46;env=1;
+      }else if(kind===14){
+        ang=L.v[6]+sin(t*d0-x*.006+seed*.8)*d2;px=x+cos(ang)*len*.5;py=y+sin(ang)*len*.5;ax=x;ay=y-len*.5;env=step(0,.06,tau)*(1-step(.75,1,tau));
+      }else if(kind===15){ang=L.v[6]+t*d0;px=x+cos(ang)*(len*.5+d1);py=y+sin(ang)*(len*.5+d1);ax=x;ay=y}
+      else if(kind===10){
+        const fl=.12+.45*sin(t*d2+seed*6.2832);ang=d1>0?-fl:PI+fl;
+        px+=cos(ang)*len*.46;py+=sin(ang)*len*.46+sin(t*.8+seed*30)*d3;env=step(0,.03,tau)*(1-step(.97,1,tau));
+      }else if(kind===16){px+=sin(t*1.3+seed*40)*len*2.6;ang+=t*d0;wid*=.3+.7*abs(sin(t*2.1+seed*17));env=step(0,.08,tau)*(1-step(.82,1,tau))}
+      else if(kind===18){wid*=1+tau*2.8;len*=1+tau*1.7;px+=sin(t*.7+seed*20+tau*3)*len*.4*tau;ang=atan2(vy,vx)+sin(t*.5+seed*9)*.4;ax=x;ay=y;env=step(0,.1,tau)*(1-step(.3,1,tau))}
+      else if(kind===19){const q=ang+t*d0;px=x+cos(q)*vx;py=y+sin(q)*vy;ang=q+.11;env=1}
+      const b=base(ax,ay);
+      if(kind===0)col=b.map(v=>v+.2);
+      else if(kind===1)col=b.map(v=>v+(.98-v)*.55);
+      else if(kind===3)col=b.map(v=>v+(.9-v)*.6);
+      else if(kind===4)col=[.97,.98,1];
+      else if(kind===7)col=b.map(v=>v+((night?.35:.86)-v)*.75);
+      else if(kind===8||kind===11)col=[1,.93,.7];
+      else if(kind===9)col=b.map(v=>v+(.97-v)*.78);
+      else if(kind===10||kind===13)col=b.map(v=>v*.28);
+      else if(kind===14)col=b.map(v=>v*1.08+.02);
+      else if(kind===15)col=b.map(v=>v+(.95-v)*.6);
+      else if(kind===16)col=[d1,d2,d3].map(v=>v*(1-.55*night));
+      else if(kind===18)col=b.map(v=>v+((night?.42:.82)-v)*.72);
+      else if(kind===19)col=[d1,d2,d3].map(v=>v*(1-.35*night));
+      else col=b.map(v=>v+.24);
+      draw(g,px,py,len,wid,ang,col,alpha*env*fade);
+    }
   }
   return {
     keeps:true,
     size(w,h){
       if(w===W&&h===H)return false;
-      W=canvas.width=w;H=canvas.height=h;
-      g.fillStyle='#e9dfc8';g.fillRect(0,0,w,h);
+      W=canvas.width=acc.width=w;H=canvas.height=acc.height=h;
+      a.fillStyle='#e9dfc8';a.fillRect(0,0,w,h);
       return true;
     },
-    master(img){image?.close?.();image=img;pattern=g.createPattern(img,'no-repeat')},
-    load(p){plan=p;bytes.clear()},
-    prime(a){g.globalAlpha=a;g.fillStyle='#ece3cf';g.fillRect(0,0,W,H);g.globalAlpha=1},
-    fill(){g.globalAlpha=1;g.drawImage(image,0,0)},
+    master(img){
+      image?.close?.();image=img;pattern=a.createPattern(img,'no-repeat');
+      const small=document.createElement('canvas');
+      small.width=Math.ceil(img.width/4);small.height=Math.ceil(img.height/4);
+      const s=small.getContext('2d',{willReadFrequently:true});
+      s.drawImage(img,0,0,small.width,small.height);
+      look=s.getImageData(0,0,small.width,small.height);
+    },
+    load(p){
+      plan=p;bytes.clear();wind=p.wind;sun=p.sun;
+      // A software canvas cannot move every stroke: keep an even share of each.
+      const F=p.field.buf,fn=p.field.n,every=Math.max(1,Math.ceil(fn/1500));
+      field=[];
+      for(let i=0;i<fn;i+=every){
+        const r=Array.from(F.subarray(i*12,i*12+12));
+        r.push(base(r[0],r[1]));field.push(r);
+      }
+      const Lb=p.live.buf,ln=p.live.n,stride=Math.max(1,Math.ceil(ln/900));
+      live=[];
+      for(let i=0;i<ln;i++){
+        const v=Array.from(Lb.subarray(i*16,i*16+16));
+        const kind=Math.round(v[10]);
+        if(i%stride&&kind!==19&&kind!==8&&kind!==11&&kind!==10)continue;
+        v[10]=kind;live.push({v,glow:kind===8||kind===11||kind===15});
+      }
+    },
+    prime(al){a.globalAlpha=al;a.fillStyle='#ece3cf';a.fillRect(0,0,W,H);a.globalAlpha=1},
+    fill(){a.globalAlpha=1;a.drawImage(image,0,0)},
     strokes(which,start,count){
       if(count<=0||!plan)return;
       const f=plan[which].buf;
       if(!bytes.has(which))bytes.set(which,new Uint8Array(f.buffer));
-      const b=bytes.get(which);
-      g.beginPath();
+      const b=bytes.get(which),fine=new Path2D();
+      let any=false;
       for(let i=start;i<start+count;i++){
         const k=i*12;
-        if(f[k+7]>.5){dab(f[k],f[k+1],f[k+2]*.45,f[k+3]*.42,f[k+4]);continue}
-        g.save();
-        g.globalAlpha=f[k+8];
-        g.fillStyle='rgb('+b[k*4+40]+','+b[k*4+41]+','+b[k*4+42]+')';
-        g.beginPath();dab(f[k],f[k+1],f[k+2]*.45,f[k+3]*.42,f[k+4]);g.fill();
-        g.restore();
+        // The rigger's last touches carry the motif itself, as in the GPU easel.
+        if(f[k+7]>.5){dab(fine,f[k],f[k+1],f[k+2]*.45,f[k+3]*.42,f[k+4]);any=true;continue}
+        a.globalAlpha=f[k+8];
+        a.fillStyle='rgb('+b[k*4+40]+','+b[k*4+41]+','+b[k*4+42]+')';
+        a.beginPath();dab(a,f[k],f[k+1],f[k+2]*.45,f[k+3]*.42,f[k+4]);a.fill();
       }
-      g.globalAlpha=.95;g.fillStyle=pattern;g.fill();g.globalAlpha=1;
+      if(any){a.globalAlpha=.95;a.fillStyle=pattern;a.fill(fine)}
+      a.globalAlpha=1;
     },
-    present(){}
+    present(time,fade,night){
+      g.globalAlpha=1;g.drawImage(acc,0,0);
+      if(fade<=0)return;
+      moveField(time,fade);
+      moveLive(time,fade,night);
+      g.globalCompositeOperation='lighter';
+      moveLive(time,fade,night);
+      g.globalCompositeOperation='source-over';g.globalAlpha=1;
+    }
   };
 }
 let gpu=null,lost=false;
@@ -2165,7 +2554,7 @@ document.querySelectorAll('[data-lang]').forEach(b=>b.onclick=()=>{
 document.querySelectorAll('a[href^="https"]').forEach(a=>{a.target='_blank';a.rel='noopener'});
 $('#repaint-btn').onclick=()=>{seeds[st.place]=seed();changed()};
 // One click on the painting moves on to the next landscape.
-document.addEventListener('click',e=>{if(e.target===paint)step('place')});
+document.addEventListener('click',e=>{if(e.target===paint||e.target.classList?.contains('folio-stage'))step('place')});
 dark.addEventListener('change',()=>{if(st.theme==='auto'){syncScene();render()}});
 document.addEventListener('keydown',e=>{
   if(e.altKey||e.metaKey||e.ctrlKey||e.repeat||e.target.closest('#menu'))return;

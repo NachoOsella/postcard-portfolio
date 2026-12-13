@@ -26,6 +26,9 @@ button:hover,a:hover{color:var(--accent)}
 :focus-visible{outline:2px dashed var(--accent);outline-offset:2px}
 [hidden]{display:none!important}
 .folio{position:fixed;inset:0;container:folio / size;overflow:hidden}
+/* Keep both layers registered while a rotation or browser-bar resize
+   is waiting for a fresh painting from the worker. */
+#paint,#subjects{object-fit:cover}
 #paint{display:block;width:100%;height:100%;cursor:pointer;touch-action:manipulation;opacity:0;transition:opacity .25s ease}
 #subjects{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #paint.ready{opacity:1}
@@ -110,10 +113,6 @@ h1 i{font-weight:normal}
 
 .choose svg{width:12px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;transition:rotate .2s ease}
 .choose[aria-expanded=true] svg{rotate:180deg}
-.slip.summary{display:none}
-.choose.wide{display:flex;flex:1;min-width:0;width:auto;gap:8px;justify-content:space-between;padding:0 12px;font:italic 15px/1 var(--serif)}
-.choose.wide::before{display:none}
-.choose.wide span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .folio .paint-prog{
   position:absolute;inset:auto 0 0;height:2px;background:var(--accent);opacity:.55;
   transform-origin:left;transform:scaleX(0);pointer-events:none;transition:opacity .6s ease,transform .25s linear;
@@ -147,22 +146,19 @@ h1 i{font-weight:normal}
   .cycle{padding-inline:7px;font-size:14px}
 }
 @container folio (max-width:620px){
-  .folio .tools,.folio .choices{bottom:max(9px,env(safe-area-inset-bottom));display:grid;gap:0}
-  .folio .tools{left:9px;grid-template-columns:1fr 1fr;padding:0;gap:0}
-  .folio .tools .lang{grid-column:1/-1;border-bottom:1px solid var(--rule);justify-content:center}
-  .folio .tools .pause-btn{width:44px;margin:0;height:44px;border-left:0}
-  .folio .tools .lang button{min-width:44px;min-height:44px;padding:0 4px}
-  .folio .tools #repaint-btn{width:44px;height:44px;padding:0}
-  .folio .tools:has(.pause-btn[hidden]) #repaint-btn{grid-column:1/-1}
-  .folio .choices{right:9px;left:105px;grid-template-columns:minmax(0,1fr)}
+  .folio .tools,.folio .choices{bottom:max(9px,env(safe-area-inset-bottom))}
+  .folio .tools{left:9px;padding:0}
+  .folio .tools button,.folio .tools .pause-btn,.folio .tools #repaint-btn{width:44px;height:44px;margin:0;padding:0}
+  .folio .choices{right:9px;left:193px}
+  .slip[data-key=place]{flex:1}
   .slip[data-key=season],.slip[data-key=weather],.slip[data-key=light]{display:none}
-  .slip.summary{display:flex;border-top:1px solid var(--rule)}
-  .slip.summary::before{display:none}
-  .cycle{font-size:16px;height:44px}
+  .cycle{font-size:16px;height:44px;padding:0 0 0 6px}
   .choose{height:44px;width:44px}
-  .folio .folio-stage{bottom:calc(100px + max(9px,env(safe-area-inset-bottom)))}
-  .folio .postcard{max-height:calc(100cqh - 133px - env(safe-area-inset-bottom));grid-template-rows:minmax(0,1fr)}
+  .folio .folio-stage{bottom:calc(56px + max(9px,env(safe-area-inset-bottom)))}
+  .folio .postcard{max-height:calc(100cqh - 86px - env(safe-area-inset-bottom))}
   .folio .postcard .face{min-height:0;overflow-y:auto;scrollbar-width:thin}
+  .postcard .message{padding-bottom:50px}
+  .postcard .address{padding-bottom:52px}
 }
 @container folio (max-width:720px){
   .address{padding-inline:17px}
@@ -173,18 +169,21 @@ h1 i{font-weight:normal}
 }
 @container folio (max-width:620px){
   .folio-stage{width:min(395px,91cqw)}
-  .postcard{display:block;min-height:0;height:min(388px,100cqh - 133px - env(safe-area-inset-bottom));padding:0}
-  .face{height:100%;border:0;padding:53px 23px 42px}
-  .address{padding-top:117px;justify-content:start}
+  .postcard{display:block;min-height:0;height:min(350px,57cqh);padding:0}
+  .face{height:100%;border:0;padding:21px 21px 44px}
+  .address{padding-top:99px;justify-content:start}
   .address li{padding-block:6px}
-  .origin{font-size:9px}
+  .origin{font-size:9px;letter-spacing:.1em}
+  .origin::before{width:21px}
   h1{font-size:clamp(35px,11cqw,47px);margin-top:12px}
   .letter{margin-top:13px;line-height:1.32}
   .role{font-size:18px}
   .signature{width:104px}
   .souvenir{right:21px;top:12px}
   .postcard:not(.back) .address,.postcard:not(.back) .souvenir,.postcard.back .message{display:none}
-  #card-fold{left:20px;top:5px;height:44px}
+  #card-fold{left:16px;top:5px;height:44px}
+  .postcard:not(.back) #card-fold{left:auto;right:20px}
+  .postcard:not(.back) #card-fold svg{width:14px}
   #turn{display:block;position:absolute;bottom:4px;right:19px;font:italic 16px var(--serif);min-height:44px;color:var(--accent)}
   .postcard::after{content:"";position:absolute;bottom:0;left:0;right:0;height:42px;background:linear-gradient(transparent,var(--paper) 22%);pointer-events:none}
   #turn{z-index:1}
@@ -201,12 +200,21 @@ h1 i{font-weight:normal}
   .letter{font-size:15px}
 }
 @container folio (max-width:365px){
-  .folio .choices{left:99px;gap:0;right:6px}
+  .folio .choices{left:187px;right:5px}
   .folio .tools{left:5px}
-  .choose.wide{font-size:13px;padding-inline:7px;gap:3px}
-  .folio .cycle{font-size:15px;padding-inline:8px}
+  .folio .cycle{font-size:15px;padding-left:3px}
+  .postcard:not(.back) #card-fold{right:15px}
   .face{padding-inline:17px}
   .letter{font-size:15px}
+  .address li{padding-block:4px}
+  .address a{font-size:15px}
+  .address{padding-top:94px}
+  .souvenir{scale:.76;right:15px}
+}
+@container folio (max-width:620px) and (max-height:610px){
+  .postcard{height:min(334px,100cqh - 86px - env(safe-area-inset-bottom))}
+  .letter{font-size:15px;margin-top:10px}
+  .signature{width:90px}
 }
 </style>
 </head>
@@ -277,7 +285,9 @@ h1 i{font-weight:normal}
 // Its return value includes the location of the motif to engrave on the stamp.
 function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
   let g = canvas.getContext('2d', {alpha:false,willReadFrequently:true});
-  const H = 900, W = H * aspect, portrait = aspect < .91, u = Math.min(1.4, Math.sqrt(aspect / 1.6));
+  const H=900,W=H*aspect,portrait=aspect<.91;
+  // Let foreground subjects keep some physical scale on a tall canvas.
+  const u=Math.min(1.4,Math.max(.65,Math.sqrt(aspect/1.6)));
   const {sin, cos, PI, abs, floor, sqrt, pow, min, max} = Math, tau = 2*PI;
   const R = () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0) / 4294967296);
   const rnd = (lo,hi) => lo+(hi-lo)*R(), pick = list => list[floor(R()*list.length)];
@@ -477,7 +487,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     const base=night?'#21294b':rain?'#3b465f':gold?'#8a4c73':'#758fba';
     for(let i=0;i<(rain?15:8);i++){
       const x=(i+R())%6/6*W,y=rnd(.14,.81)*h;
-      const r=min(rnd(.12,.34)*W,h*.79)*(rain?1:cloudScale);
+      const r=min(rnd(.12,.34)*(portrait?max(W,680):W),h*.79)*(rain?1:cloudScale);
       for(let j=0;j<18;j++){
         const t=rnd(-1,1),cx=x+t*r,cy=y-r*(1-t*t)*rnd(.01,.24),size=r*rnd(.09,.27);
         clouds.push([cx/W,cy/H,size/H]);
@@ -501,8 +511,11 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
   }
   // Every peak has a sunward ridge, a broken snow line, and its own descending spurs.
   function peaks(knots,bottom,range,ice) {
-    const compression=portrait?.64:1;
-    knots=knots.map(([x,y])=>[x,.29+(y-.29)*compression]);
+    // Frame a shorter stretch of the ridge, keeping the peaks broad.
+    if(portrait){
+      const spread=max(1,1.04/aspect);
+      knots=knots.map(([x,y])=>[.5+(x-.5)*spread,.28+(y-.29)*.72]);
+    }
     const ridge=edge(knots.map(([x,y])=>shape(x,y)),range*1.41,5);
     // Keep a band of sky above the highest rocks even on a wide window.
     const inset=Math.max(0,44-Math.min(...ridge.map(p=>p[1])));
@@ -574,7 +587,8 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     stroke(ridge,mix(haze,flake,.6),.98*u,.75);
   }
   function range(y,amp,c,bottom=H,forest=false) {
-    const ridge=edge(series(9,t=>[t*W,y+amp*(sin(t*7+phase)*.6+rnd(-.59,.59))]),amp*.23,4);
+    if(portrait)amp*=.62;
+    const ridge=edge(series(portrait?5:9,t=>[t*W,y+amp*(sin(t*(portrait?4:7)+phase)*.6+rnd(-.59,.59))]),amp*.23,4);
     plane(apron(ridge,bottom),c);
     for(const [x,top] of ridge){
       if(forest)mark(x,top,2+R()*18*u,rnd(2,7)*u,1.57,mix(c,green[0],R()*.46));
@@ -670,12 +684,15 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     range(321,54,local('#526385'));
     range(372,54,local('#355e64'),H,true);
     field(417);
-    const x=W*.155;
+    const x=W*(portrait ? .21 : .155);
     for(let i=0;i<26;i++)pine(x+rnd(-110,98)*u,424,rnd(18,78)*u,green[1]);
     cottage(x,418,64*u,true);
     for(let i=0;i<8;i++)cottage(x+rnd(-92,127)*u,rnd(422,456),rnd(15,30)*u);
+    const river=t=>W*(portrait
+      ? .34+.21*sin(t*8+.25)*(.32+t*.68)+.12*t
+      : .23+.147*sin(t*9+.25)*(.4+t*.6)+.05*t);
     tagged('water',()=>{for(let i=0;i<460;i++){
-      const t=i/460,cy=450+454*t,cx=W*(.23+.147*sin(t*9+.25)*(.4+t*.6)+.05*t);
+      const t=i/460,cy=450+454*t,cx=river(t);
       const w=(5+128*t**1.68)*(1+.17*sin(t*16))*u;
       mark(cx,cy,w*1.18,2,.01,green[0]);
       mark(cx,cy,w,3,0,mix(local('#187992'),haze,R()*.8));
@@ -683,9 +700,9 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     }});
     for(let i=0;i<25;i++)pine(W-rnd(0,.17)*W,rnd(664,820),rnd(115,321)*u,green[1]);
     // A timber crossing on the bend and a line of poplars on the bank.
-    const bend=.405,ax=W*(.23+.147*sin(bend*9+.25)*(.4+bend*.6)+.05*bend),ay=450+454*bend;
+    const bend=.405,ax=river(bend),ay=450+454*bend;
     for(let j=0;j<9;j++){
-      const x=W*(.38+.043*j),y=501+sin(j*.54)*26,h=rnd(56,117)*u;
+      const x=W*((portrait?.5:.38)+.043*j),y=501+sin(j*.54)*26,h=rnd(56,117)*u;
       mark(x-15*u,y,68*u,9*u,-.07,shade,.5);
       stroke([[x,y],[x,y-h]],dark,3*u);
       for(let i=0;i<130;i++){
@@ -742,7 +759,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
       }
       for(let j=0;j<8;j++)pine(f(R()*.108),H+12,rnd(220,616)*u,green[1]);
     }
-    flowers(W*.48,935,W*.58,142*u,280);
+    flowers(W*.48,935,W*.58,(portrait?211:142)*u,280);
     focus.x=.51;focus.y=portrait?.235:.188;
   }
   function coast() {
@@ -770,7 +787,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
       const d=rnd(-1,1)*rnd(5,35)*u;
       mark(x,y+d,rnd(6,48)*u,rnd(2,14)*u,rnd(-.23,.33), d>9?milk:pick([stone,dark,shade]),R()*.93);
     }});
-    const x=W*.794,y=255,h=min(177,244*u),w=h*.233;
+    const x=W*(portrait?.743:.794),y=255,h=min(177,244*u),w=h*.233;
     cottage(x+w*.28,y,w*1.65);
     tagged('solid',()=>{for(let i=0;i<105;i++){
       const f=i/105,b=w*(.59-.25*f),z=y-f*h;
@@ -805,22 +822,22 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
       }
     }
     // A lateen sail and its broken wake below the headland.
-    const sx=.272*W,sy=451,l=min(86*u,W*.13);
+    const sx=(portrait?.262:.272)*W,sy=portrait?425:451,l=min(86*u,W*.146);
     vessel(sx,sy,l,.108*W,()=>{
       plane([[sx,sy],[sx-l*.61,sy-6],[sx+l*.54,sy-7],[sx+l*.34,sy+4]],dark);
       stroke([[sx,sy],[sx,sy-l]],dark,2*u);
       plane([[sx-2*u,sy-l],[sx-l*.44,sy-13*u],[sx-2*u,sy-16*u]],milk);
       plane([[sx+3*u,sy-l*.81],[sx+l*.45,sy-11*u],[sx+3*u,sy-13*u]],local('#e07636'));
     });
-    flowers(0,940,.38*W,190*u,413);focus.x=.797;focus.y=.17;
+    flowers(0,940,(portrait?.6:.38)*W,(portrait?255:190)*u,413);focus.x=x/W;focus.y=.17;
   }
   function pampa() {
-    sky(517,189);
-    range(473,21,mix(green[1],haze,.55),H,true);
-    field(489);
-    const px=W*.159, y=490;
+    const px=W*(portrait ? .245 : .159),y=portrait?398:490;
+    sky(y+27,portrait?131:189);
+    range(y-17,21,mix(green[1],haze,.55),H,true);
+    field(y-1);
     cottage(px+25*u,y,43*u);
-    const h=149*u;
+    const h=(portrait?188:149)*u;
     for(const side of [-1,1]){
       stroke([[px+side*h*.16,y],[px,y-h]],dark,3*u);
       for(let j=0;j<6;j++){
@@ -836,17 +853,19 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
       mfill('solid');m.beginPath();m.ellipse(px+h*.175*cos(a),y-h+h*.207*sin(a),h*.1,h*.03,a,0,tau);m.fill();
     }
     disc(px,y-h,h*.04,red);
-    const cx=.85*W,r=min(W*.178,225*u);
-    mark(cx,573,r*3,r*.32,.04,shade,.6);
+    const cx=(portrait ? .777 : .85)*W,r=min(W*.178,225*u);
+    const trunk=portrait?476:574;
+    mark(cx,trunk-1,r*3,r*.32,.04,shade,.6);
     for(let i=0;i<18;i++){
-      const dx=r*rnd(-.89,.89),z=574-r*rnd(.74,1.16);
-      stroke([[cx+r*rnd(-.29,.37),574],[cx,544],[cx-r*.057,574-r*.48],[cx+dx*.37,z+44*u],[cx+dx,z]],dark,r*rnd(.037,.111));
+      const dx=r*rnd(-.89,.89),z=trunk-r*rnd(.74,1.16);
+      stroke([[cx+r*rnd(-.29,.37),trunk],[cx,trunk-30],[cx-r*.057,trunk-r*.48],[cx+dx*.37,z+44*u],[cx+dx,z]],dark,r*rnd(.037,.111));
       bush(cx+dx,z,r*rnd(.32,.54));
     }
-    for(let j=0;j<8;j++)bush(cx+r*rnd(-.7,.7),571-r*rnd(1.05,1.39),r*.42);
-    const road=t=>px+W*(.093-.16*t+.065*sin(t*8)*t);
-    tagged('solid',()=>{for(let i=0;i<415;i++){
-      const t=i/415,x=road(t),w=2+218*u*t**1.32;
+    for(let j=0;j<8;j++)bush(cx+r*rnd(-.7,.7),trunk-3-r*rnd(1.05,1.39),r*.42);
+    const distance=H-y+5;
+    const road=t=>px+W*(portrait?.08+.08*t+.149*sin(t*7)*t:.093-.16*t+.065*sin(t*8)*t);
+    tagged('solid',()=>{for(let i=0;i<distance;i++){
+      const t=i/distance,x=road(t),w=2+218*u*t**1.32;
       mark(x,y+i,w,3,0,mix(local('#d19150'),milk,R()*.54));
       mark(x,y+i,w*rnd(.13,.31),4,.01,pick(green));
       for(let k=0;k<4;k++){
@@ -856,13 +875,13 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     }
     let last;
     for(let i=0;i<14;i++){
-      const t=1/(1+i*.59),x=road(t)+140*t*u,z=490+t*418,post=144*t*u;
+      const t=1/(1+i*.59),x=road(t)+140*t*u,z=y+t*(distance+3),post=144*t*u;
       mark(x,z-post*.47,post,post*.087,1.55,dark);
       if(last)stroke([last,[(x+last[0])/2,(z-post*.81+last[1])/2+7*t],[x,z-post*.81]],dark,.9*u);
       last=[x,z-post*.81];
     }});
     // Round hay bales recede toward the estancia.
-    for(const [t,z,r] of [[.32,524,13],[.48,530,16],[.61,560,24],[.076,609,31],[.73,657,46]]){
+    for(const [t,z,r] of portrait?[[.13,457,15],[.52,472,20],[.61,546,27],[.12,581,34],[.8,640,54]]:[[.32,524,13],[.48,530,16],[.61,560,24],[.076,609,31],[.73,657,46]]){
       const x=t*W,a=r*u,straw=local('#e4ae49');
       mark(x+a,z,a*4,a*.45,0,dark,.53);
       disc(x+a*.93,z-a,a*.97,local('#98582b'));
@@ -897,7 +916,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     sea(315,mix(green[1],local('#1f717b'),.44),local('#152e56'));
     // The abutments sit on two projecting banks. Reflect the arch about
     // the waterline in broken strips, with a darker pool under each landing.
-    const bridge=t=>331-125*u*sin(PI*t), xx=t=>W*(.082+.836*t);
+    const bridge=t=>331-min(125*u,W*.131)*sin(PI*t), xx=t=>W*(.082+.836*t);
     const wood=local('#762421'),lacquer=local('#cd3925'),rock=local('#50575b');
     tagged('water',()=>{
       for(let j=0;j<3500*u;j++){
@@ -977,7 +996,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     sea(350,local('#37688c'),local('#0e324c'));
     // The clock rises behind the roofs. Its shaded return, cornices and
     // ground floor share a perspective and the same quay as the houses.
-    const bx=W*.29, scale=min(u,W/550),P=(x,h)=>[bx+x*scale,350-h*scale];
+    const bx=W*(portrait?.32:.29), scale=min(u,W/550),P=(x,h)=>[bx+x*scale,350-h*scale];
     const stucco=local('#efbb75'),brick=local('#97452f');
     const ledge=(y,r,c)=>plane([P(-r,y),P(r,y),P(r,y+6),P(-r,y+6)],c);
     plane([P(-46,0),P(-46,205),P(43,205),P(43,0)],stucco);
@@ -1022,7 +1041,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
       stroke([[0,y],[W,y]],c,w*u);
     for(let j=0;j<29;j++)mark(W*j/28,343,21*u,5*u,1.57,dark);
     for(const [t,base,len,colour] of [[.5,390,79,milk],[.139,456,166,red],[.855,511,212,dark]]){
-      const y=portrait?365+(base-350)*.67:base,l=min(len*u,W*.235);
+      const y=portrait?356+(base-350)*.89:base,l=min(len*u,W*.235);
       const travel=(t===.5 ? .13 : .078)*W,margin=travel+.59*l;
       const x=max(margin,min(W-margin,t*W)),mx=x+l*.04,top=y-l*1.51;
       vessel(x,y,l,travel,()=>{
@@ -1047,7 +1066,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     }
     tag='solid';
     for(const x of [W*.054,W*.142,W*.94]){
-      const y=rnd(680,774);
+      const y=portrait?rnd(575,696):rnd(680,774);
       mark(x,y+156,336,36*u,1.57,dark);
       for(let i=0;i<23;i++)mark(x+rnd(-14,14)*u,y+rnd(28,223),rnd(8,68),2*u,1.57,stone,.74);
       for(let i=0;i<5;i++)mark(x,y+i*4,47*u,4,.04,mix(stone,milk,R()*.55));
@@ -1062,7 +1081,10 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     const layers=['#663956','#dc8341','#f6b953','#ae452f','#e2753f','#7a4056','#a47673','#ed8954','#efe1ac','#a64125','#592d44','#986a73'];
     for(let i=0;i<layers.length;i++){
       const y=304+i*24;
-      const band=edge(series(20,t=>[W*t,y+94*sin(t*5.7+phase)+35*sin(t*10+i*.13)+24*t*i-13*i]),10*u,4);
+      const band=edge(series(20,t=>{
+        const f=portrait?.5+(t-.5)*min(.91,aspect):t;
+        return [W*t,y+94*sin(f*5.7+phase)+35*sin(f*10+i*.13)+24*f*i-13*i];
+      }),10*u,4);
       const c=local(layers[i]);
       plane(apron(band),c);
       for(const [x,z] of band) {
@@ -1077,7 +1099,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
       mark(x,y,rnd(6,63)*u,rnd(1,9)*u,-.09,local(pick(layers)),.68);
     }
     for(let i=0;i<12;i++)cottage(W*rnd(.04,.35),rnd(475,524),rnd(19,53)*u,i===11);
-    for(const [t,z,size] of [[.13,633,205],[.69,578,123],[.84,793,479],[.035,872,301]]){
+    for(const [t,z,size] of portrait?[[.21,612,196],[.52,560,115],[.735,737,464],[.12,854,264]]:[[.13,633,205],[.69,578,123],[.84,793,479],[.035,872,301]]){
       const h=size*u,x=t*W,w=h*.084;
       for(let j=0;j<115;j++)mark(x+rnd(-1,1)*h*.33,z+rnd(-6,16)*u,rnd(5,89)*u,rnd(1,10)*u,-.05,pick([stone,shade,green[1],layers[3]]),.68);
       // Each arm grows out of the trunk in a curve. Trace the sunlit ribs
@@ -1181,7 +1203,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
   // Iguazú: a tea-coloured river breaks over two tiers of basalt. Each fall has
   // its own brink; the forest stands on the rock between them and behind.
   function iguazu() {
-    const lipY=portrait?236:282, ledgeY=lipY+(portrait?96:126), riverY=ledgeY+(portrait?116:142);
+    const lipY=portrait?211:282, ledgeY=lipY+(portrait?102:126), riverY=ledgeY+(portrait?132:142);
     sky(lipY-30,portrait?86:96);
     const jungle=green, bloom=spring?local('#e27aa6'):winter?local('#f2c64a'):null;
     const tea=local('#a48a5c'), foam=mix(milk,haze,.12), rock=local('#2e2a29'), rockLit=local('#62503f');
@@ -1339,7 +1361,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
   // cerro's dense monte climbing to the masts, with the year standing in white
   // letters in a clearing on the slope.
   function pueblo() {
-    const hz=portrait?330:398,pk=portrait?.8:1;
+    const hz=portrait?293:398,pk=portrait?.76:1;
     const along=(list,x)=>{
       for(let i=1;i<list.length;i++){
         const [ax,ay]=list[i-1],[bx,by]=list[i];
@@ -1436,7 +1458,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
       });
     }
     // The cerro: a long convex flank from the bottom corner to a broad top.
-    const top=hz+(portrait?42:62);
+    const top=hz+(portrait?46:62);
     const ridge=edge([[-W*.04,H*.99],[W*.21,H*.89],[W*.40,H*.746],[W*.51,top+103],[W*.56,top+38],[W*.62,top+19],[W*.69,top-29],[W*.77,top-34],[W*.86,top-27],[W+10,top+6]],4*u,4);
     const ridgeAt=x=>along(ridge,x);
     const flankAt=y=>{
@@ -1614,7 +1636,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     // The year stands in a clearing on the slope below the masts, its letters
     // seen at an angle, each with its thickness and the shadow it casts.
     const L=min(49,W*.061),dw=L*.51,gap=dw*.18,slope=.42;
-    const x0=W*(portrait?.52:.615),base0=top+(portrait?122:153),span=4*dw+3*gap;
+    const x0=W*(portrait?.548:.615),base0=top+(portrait?90:153),span=4*dw+3*gap;
     const earth=mix(local('#b49b6c'),haze,.15);
     tagged('solid',()=>{
       for(let i=0;i<140;i++){
@@ -1737,7 +1759,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     cells[i]=best;
   }
   mc.width=1;
-  const subjects={boats,willow:place==='jardin'?green.map(ink):null,koi:place==='jardin'&&!winter,W,u,foam:ink(milk),orange:ink(local('#ff7629')),
+  const subjects={boats,portrait,willow:place==='jardin'?green.map(ink):null,koi:place==='jardin'&&!winter,W,u,foam:ink(milk),orange:ink(local('#ff7629')),
     red:ink(red),shadow:ink(dark),glint:ink(sun),opacity:fog?.52:rain?.78:1};
   return {pixels:data,subjects,focus,waterline,flow,windline,horizon,falls,snowy,clouds,beacon,surf,sun:sunAt,chimneys,windmill,mask:{w:mw,h:mh,c:cells}};
 }
@@ -2791,7 +2813,9 @@ function drawSubjects(art){
     g.save();g.clip(pool);
     // Each fish follows the tangent of a looping current. A travelling
     // wave bends its spine increasingly toward the tail, then fans the fins.
-    const shoal=[[.29,511,.133,48,45,.17],[.5,606,.156,65,38,.22],[.76,527,.127,55,33,.19],[.2,671,.091,51,36,.24]];
+    const shoal=afloat.portrait
+      ? [[.36,408,.105,28,42,.17],[.5,577,.156,65,38,.22],[.661,448,.109,36,33,.19],[.2,671,.091,51,36,.24]]
+      : [[.29,511,.133,48,45,.17],[.5,606,.156,65,38,.22],[.76,527,.127,55,33,.19],[.2,671,.091,51,36,.24]];
     shoal.forEach(([cx,cy,rx,ry,size,rate],i)=>{
       const t=time*rate+i*2.31,r=size*u;
       const x=W*(cx+rx*sin(t)),y=cy+ry*cos(t)+11*sin(2*t);
@@ -3053,12 +3077,6 @@ const slips=groups().map(({key})=>{
   menuGroups.append(section);
   return {key,cycle,chooser,section,head:section.firstChild,opts:section.lastChild};
 });
-const summary=document.createElement('div');
-summary.className='slip summary';
-summary.innerHTML='<button type="button" class="choose wide" aria-haspopup="true" aria-expanded="false" aria-controls="menu"><span></span>'+chevron+'</button>';
-picker.append(summary);
-const summaryBtn=summary.firstChild;
-summaryBtn.onclick=()=>menuOpen?closeMenu():openMenu('all',summaryBtn);
 let menuOpen=null,menuFrom=null;
 function openMenu(key,from){
   if(narrow.matches)key='all';
@@ -3109,7 +3127,7 @@ function syncPicker(){
     s.cycle.textContent=opts[at][1];
     s.cycle.title=tr('Cambiar a ','Switch to ')+opts[(at+1)%opts.length][1];
     s.cycle.setAttribute('aria-label',which+': '+opts[at][1]+'. '+s.cycle.title);
-    label(s.chooser,tr('Elegir ','Choose ')+which.toLowerCase());
+    label(s.chooser,narrow.matches?t('panel.title'):tr('Elegir ','Choose ')+which.toLowerCase());
     s.head.textContent=which;
     s.opts.setAttribute('aria-label',which);
     const items=s.opts.children;
@@ -3130,8 +3148,6 @@ function syncPicker(){
       b.tabIndex=on?0:-1;
     }
   });
-  summaryBtn.firstChild.textContent=slips.slice(1).map(s=>s.cycle.textContent).join(' · ');
-  label(summaryBtn,t('panel.title'));
   $('#menu-title').textContent=t('panel.title');
   $('#menu-close').textContent=tr('Listo','Done');
   picker.setAttribute('aria-label',t('panel.title'));
@@ -3143,7 +3159,7 @@ function choose(key,value){
   if(key==='light'){st.theme=value;store.set('folio-theme',value)}
   changed();
 }
-narrow.addEventListener('change',()=>closeMenu(false));
+narrow.addEventListener('change',()=>{closeMenu(false);syncPicker()});
 function engrave(layer,focus) {
   const stamp=$('#stamp'),g=stamp.getContext('2d');
   const size=Math.min(layer.width*.55,layer.height*.33);
@@ -3161,7 +3177,10 @@ function engrave(layer,focus) {
   g.putImageData(print,0,0);
   stamp.parentElement.dataset.no=String(st.place+1).padStart(2,'0');
   const mini=$('#card-open canvas');
-  mini.getContext('2d').drawImage(layer,0,0,mini.width,mini.height);
+  const crop=Math.min(layer.height,layer.width*mini.height/mini.width);
+  const cropWidth=crop*mini.width/mini.height;
+  mini.getContext('2d').drawImage(layer,(layer.width-cropWidth)/2,
+    Math.max(0,Math.min(layer.height-crop,focus.y*layer.height-crop/2)),cropWidth,crop,0,0,mini.width,mini.height);
 }
 function paper(){
   const tile=sheet(150,150),g=tile.getContext('2d'),grain=g.createImageData(150,150);

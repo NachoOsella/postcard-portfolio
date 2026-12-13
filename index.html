@@ -334,7 +334,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
   const shape = (x,y) => [x*W,y*H];
   const focus = {x:.5,y:.25};
   let waterline=1.1, windline=.48, flow='grass', horizon=.45;
-  const falls=[],clouds=[],surf=[],boats=[],willows=[],fronds=[],flora=[];
+  const falls=[],clouds=[],surf=[],boats=[],willows=[],fronds=[],flora=[],sprites=[];
   // Paint each boat once on a transparent, tightly cropped sheet. Nothing
   // from its hull, rigging or shadow should enter the underlying water map.
   function vessel(x,y,l,travel,paint,opts={}){
@@ -347,6 +347,33 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     paint();
     m.restore();mInk='';g=target;
     boats.push({x,y,l,travel,mode:opts.mode||'sail',dir:opts.dir||1,speed:opts.speed||0,pixels:tile.getContext('2d').getImageData(0,0,w,h)});
+  }
+  // Paint an individual articulated piece (tree, bough lobe, palm, drifting cloud)
+  // onto its own transparent tile with matching dry-brush tooth, pivoting cleanly
+  // without stretching pixels. When still=true, paint directly on the main canvas.
+  function sprite(opts,paint){
+    if(still){paint();return;}
+    const target=g,k=canvas.height/H;
+    const x0=Math.floor(opts.x),y0=Math.floor(opts.y);
+    const tw=min(Math.ceil(canvas.width*1.15),max(4,Math.ceil(opts.w*k)+4));
+    const th=min(Math.ceil(canvas.height*1.15),max(4,Math.ceil(opts.h*k)+4));
+    const tile=typeof OffscreenCanvas==='function'?new OffscreenCanvas(tw,th):
+      Object.assign(document.createElement('canvas'),{width:tw,height:th});
+    g=tile.getContext('2d',{willReadFrequently:true});
+    g.scale(k,k);g.translate(-x0,-y0);
+    m.save();m.beginPath();m.rect(0,0,0,0);m.clip();
+    paint();
+    m.restore();mInk='';g=target;
+    if(opts.occlude){
+      const [ox,oy,rx,ry]=opts.occlude;
+      mfill('leaf');m.beginPath();m.ellipse(ox,oy,rx,ry,0,0,tau);m.fill();
+    }
+    sprites.push({
+      x0,y0,w:tw/k,h:th/k,px:opts.px,py:opts.py,kind:opts.kind,z:opts.z||0,
+      stiff:opts.stiff||1,ph:opts.ph||0,amp:opts.amp||1,
+      speed:opts.speed||0,clip:opts.clip||'',
+      pixels:tile.getContext('2d').getImageData(0,0,tw,th)
+    });
   }
   let beacon=null,sunAt=null;
   g.scale(canvas.width/W,canvas.height/H);
@@ -485,19 +512,25 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     if(night&&!rain&&!fog) tagged('sky',()=>{for(let i=0;i<175*u;i++)disc(R()*W,R()*h,rnd(.35,1.35)*u,milk,R())});
     const top=night?'#485681':rain?'#939dac':gold?'#ffdf9b':milk;
     const base=night?'#21294b':rain?'#3b465f':gold?'#8a4c73':'#758fba';
-    for(let i=0;i<(rain?15:8);i++){
+    const totalClouds=rain?14:8,bgClouds=rain?9:4;
+    for(let i=0;i<totalClouds;i++){
       const x=(i+R())%6/6*W,y=rnd(.14,.81)*h;
       const r=min(rnd(.12,.34)*(portrait?max(W,680):W),h*.79)*(rain?1:cloudScale);
-      for(let j=0;j<18;j++){
-        const t=rnd(-1,1),cx=x+t*r,cy=y-r*(1-t*t)*rnd(.01,.24),size=r*rnd(.09,.27);
-        clouds.push([cx/W,cy/H,size/H]);
-        mfill('cloud');m.beginPath();m.ellipse(cx,cy,size*1.05,size*.5,0,0,tau);m.fill();
-        for(let k=0;k<30;k++){
-          const a=R()*tau,f=R()**.52,d=sin(a)*f;
-          const c=mix(base,top,cap(.5-d*.73-t*.12+R()*.24));
-          mark(cx+cos(a)*size*f,cy+d*size*.49,size*rnd(.22,1.14),size*rnd(.07,.3),rnd(-.24,.14),c,rnd(.33,.86));
+      const paintCloud=()=>{
+        for(let j=0;j<18;j++){
+          const t=rnd(-1,1),cx=x+t*r,cy=y-r*(1-t*t)*rnd(.01,.24),size=r*rnd(.09,.27);
+          clouds.push([cx/W,cy/H,size/H]);
+          if(i<bgClouds){mfill('cloud');m.beginPath();m.ellipse(cx,cy,size*1.05,size*.5,0,0,tau);m.fill();}
+          for(let k=0;k<30;k++){
+            const a=R()*tau,f=R()**.52,d=sin(a)*f;
+            const c=mix(base,top,cap(.5-d*.73-t*.12+R()*.24));
+            mark(cx+cos(a)*size*f,cy+d*size*.49,size*rnd(.22,1.14),size*rnd(.07,.3),rnd(-.24,.14),c,rnd(.33,.86));
+          }
         }
-      }
+      };
+      if(i<bgClouds)paintCloud();
+      else sprite({x:x-r*1.5,y:y-r*.72,w:r*3,h:r*1.35,px:x,py:y,kind:'cloud',clip:'sky',z:-20+i,
+        speed:rnd(2.8,6.8)*u*(1-.35*(y/h)),ph:R()*tau},paintCloud);
     }
     if(!rain) {
       const r=min(h*.087,23*u);
@@ -651,14 +684,14 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     }
   }
   function flowers(x,y,width,height,count) {tagged(tag||'grass',()=>{
-    const stride=Math.max(4,Math.floor(count/38));
+    const stride=Math.max(3,Math.floor(count/56));
     for(let i=0;i<count;i++){
       const cx=rnd(x,x+width),cy=y-R()*height*.47,h=rnd(.17,1)*height;
       const lean=rnd(-.31,.52)+sin(cx/(54*u))*.21, dx=h*lean;
       const sw=rnd(1.1,7)*u,sc=pick(green);
       const hasBloom=!(R()<.71||winter);
       const r=hasBloom?rnd(2,10)*u:0, bc=hasBloom?pick(petals):null;
-      const hero=flora.length<44&&i%stride===0&&h>height*.46&&cy>H*.74;
+      const hero=flora.length<62&&i%stride===0&&h>height*.36&&cy>H*.66;
       if(hero){
         flora.push({x:cx,y:cy,h,lean,w:min(sw,4.2*u),c:ink(sc),tip:ink(mix(sc,sun,.24)),
           r,bc:bc?ink(mix(bc,milk,.2)):null,ph:R()*tau,stiff:rnd(.75,1.35)});
@@ -707,17 +740,25 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
       mark(cx,cy,w,3,0,mix(local('#187992'),haze,R()*.8));
       mark(cx+rnd(-.37,.37)*w,cy,w*rnd(.07,.42),1.6,0,milk,R()*.93);
     }});
-    for(let i=0;i<25;i++)pine(W-rnd(0,.17)*W,rnd(664,820),rnd(115,321)*u,green[1]);
-    // A timber crossing on the bend and a line of poplars on the bank.
+    const fgPines=Array.from({length:25},()=>[W-rnd(0,.17)*W,rnd(664,820),rnd(115,321)*u]).sort((a,b)=>a[1]-b[1]);
+    fgPines.forEach(([px,py,ph],i)=>{
+      if(i<13)pine(px,py,ph,green[1]);
+      else sprite({x:px-ph*.38,y:py-ph*1.06,w:ph*.76,h:ph*1.12,px,py,kind:'tree',z:10+i,
+        stiff:rnd(.82,1.28),ph:R()*tau,amp:.85,occlude:[px,py-ph*.48,ph*.14,ph*.44]},()=>pine(px,py,ph,green[1]));
+    });
+    // A timber crossing on the bend and a line of individual swaying poplars on the bank.
     const bend=.405,ax=river(bend),ay=450+454*bend;
     for(let j=0;j<9;j++){
       const x=W*((portrait?.5:.38)+.043*j),y=501+sin(j*.54)*26,h=rnd(56,117)*u;
       mark(x-15*u,y,68*u,9*u,-.07,shade,.5);
-      stroke([[x,y],[x,y-h]],dark,3*u);
-      for(let i=0;i<130;i++){
-        const t=R(),dx=rnd(-1,1)*sin(PI*t)**.55;
-        mark(x+dx*h*.13,y-h*t-9*u,rnd(9,26)*u,rnd(3,9)*u,-1.27,green[dx+R()>.92?3:dx<0?1:2]);
-      }
+      sprite({x:x-h*.3,y:y-h*1.16,w:h*.6,h:h*1.22,px:x,py:y,kind:'tree',z:2+j,
+        stiff:rnd(.72,1.25),ph:R()*tau,amp:1.25,occlude:[x,y-h*.5,h*.11,h*.45]},()=>{
+        stroke([[x,y],[x,y-h]],dark,3*u);
+        for(let i=0;i<130;i++){
+          const t=R(),dx=rnd(-1,1)*sin(PI*t)**.55;
+          mark(x+dx*h*.13,y-h*t-9*u,rnd(9,26)*u,rnd(3,9)*u,-1.27,green[dx+R()>.92?3:dx<0?1:2]);
+        }
+      });
     }
     for(const dy of [-17,-5,0])stroke([[ax-62*u,ay+dy*u],[ax+62*u,ay+(dy-8)*u]],dy===-5?milk:dark,(dy?3:7)*u);
     for(let j=-3;j<=3;j++)mark(ax+j*18*u,ay-(9+j)*u,27*u,4*u,1.57,stone);
@@ -766,7 +807,12 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
       for(let j=0;j<60;j++){
         const t=R()*.245;pine(f(t),520+rnd(-8,8),rnd(22,175)*u*(1.3-t*4),mix(green[0],green[1],R()));
       }
-      for(let j=0;j<8;j++)pine(f(R()*.108),H+12,rnd(220,616)*u,green[1]);
+      for(let j=0;j<8;j++){
+        const px=f(R()*.108),py=H+12,ph=rnd(220,616)*u;
+        if(j<3)pine(px,py,ph,green[1]);
+        else sprite({x:px-ph*.38,y:py-ph*1.06,w:ph*.76,h:ph*1.12,px,py,kind:'tree',z:8+j,
+          stiff:rnd(.85,1.35),ph:R()*tau,amp:.78,occlude:[px,py-ph*.45,ph*.14,ph*.44]},()=>pine(px,py,ph,green[1]));
+      }
     }
     flowers(W*.48,935,W*.58,(portrait?211:142)*u,280);
     focus.x=.51;focus.y=portrait?.235:.188;
@@ -790,7 +836,12 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
         }
       }
     });
-    tagged('leaf',()=>{for(const [x,y] of cliff)for(let i=0;i<6;i++)mark(x+rnd(-12,12)*u,y+rnd(-4,13)*u,rnd(7,37)*u,rnd(3,14)*u,rnd(-.6,.15),pick(green))});
+    tagged('leaf',()=>{for(const [x,y] of cliff)for(let i=0;i<5;i++)mark(x+rnd(-12,12)*u,y+rnd(-4,13)*u,rnd(7,34)*u,rnd(3,13)*u,rnd(-.6,.15),pick(green))});
+    for(let i=1;i<cliff.length-1;i+=Math.max(1,Math.floor(cliff.length/8))){
+      const [bx,by]=cliff[i],br=rnd(12,24)*u;
+      sprite({x:bx-br*1.6,y:by-br*1.4,w:br*3.2,h:br*2.6,px:bx,py:by+br*.3,kind:'bough',clip:'behindSolid',z:3+i,
+        stiff:rnd(.78,1.25),ph:R()*tau,amp:1.1},()=>bush(bx,by-br*.15,br));
+    }
     tagged('solid',()=>{for(let i=0;i<1030;i++){
       const t=R(),x=W*(.437+t*.58),y=418+t*62+Math.max(0,t-.49)*139;
       const d=rnd(-1,1)*rnd(5,35)*u;
@@ -865,12 +916,20 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     const cx=(portrait ? .777 : .85)*W,r=min(W*.178,225*u);
     const trunk=portrait?476:574;
     mark(cx,trunk-1,r*3,r*.32,.04,shade,.6);
+    // Keep the gnarled trunk and inner core grounded; paint each foliage bough lobe
+    // as its own dry-brushed sprite pivoting around its branch joint for true 3D parallax.
     for(let i=0;i<18;i++){
-      const dx=r*rnd(-.89,.89),z=trunk-r*rnd(.74,1.16);
+      const dx=r*rnd(-.89,.89),z=trunk-r*rnd(.74,1.16),br=r*rnd(.32,.54);
       stroke([[cx+r*rnd(-.29,.37),trunk],[cx,trunk-30],[cx-r*.057,trunk-r*.48],[cx+dx*.37,z+44*u],[cx+dx,z]],dark,r*rnd(.037,.111));
-      bush(cx+dx,z,r*rnd(.32,.54));
+      const bx=cx+dx,by=z,pivX=cx+dx*.58,pivY=z+br*.42;
+      sprite({x:bx-br*1.65,y:by-br*1.35,w:br*3.3,h:br*2.7,px:pivX,py:pivY,kind:'bough',z:4+i,
+        stiff:rnd(.75,1.38),ph:R()*tau,amp:1,occlude:[bx,by,br*.85,br*.62]},()=>bush(bx,by,br));
     }
-    for(let j=0;j<8;j++)bush(cx+r*rnd(-.7,.7),trunk-3-r*rnd(1.05,1.39),r*.42);
+    for(let j=0;j<8;j++){
+      const bx=cx+r*rnd(-.7,.7),by=trunk-3-r*rnd(1.05,1.39),br=r*.42;
+      sprite({x:bx-br*1.65,y:by-br*1.35,w:br*3.3,h:br*2.7,px:bx,py:by+br*.52,kind:'bough',z:24+j,
+        stiff:rnd(.7,1.25),ph:R()*tau,amp:1.12,occlude:[bx,by,br*.82,br*.6]},()=>bush(bx,by,br));
+    }
     const distance=H-y+5;
     const road=t=>px+W*(portrait?.08+.08*t+.149*sin(t*7)*t:.093-.16*t+.065*sin(t*8)*t);
     tagged('solid',()=>{for(let i=0;i<distance;i++){
@@ -911,12 +970,15 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     sky(355,74);flow='water';
     range(232,57,mix(green[1],haze,.58),H,true);
     // Bare trunks and the shadow of the far bank below the arch.
+    // Promote the uppermost background crowns to individual sprites clipped behind the bridge.
     for(let i=0;i<59;i++){
       const x=R()*W,y=rnd(149,282),r=rnd(24,99)*u;
       const foot=x+sin(i*11)*r*.22;
       stroke([[foot,316],[x,274],[x,y]],mix(green[0],stone,.42),max(2,r*.115));
       stroke([[x,274],[x-r*.34,y-6]],green[0],max(1,r*.05));
-      bush(x,y,r);
+      if(i<43)bush(x,y,r);
+      else sprite({x:x-r*1.6,y:y-r*1.35,w:r*3.2,h:r*2.65,px:x,py:y+r*.55,kind:'bough',clip:'behindSolid',z:2+i,
+        stiff:rnd(.78,1.35),ph:R()*tau,amp:.9,occlude:[x,y,r*.8,r*.58]},()=>bush(x,y,r));
     }
     for(let i=0;i<280;i++){
       const x=i*W/280;
@@ -1236,7 +1298,11 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     const tree=t=>lipY-(portrait?40:52)*u-13*u*sin(t*9+phase)-8*u*sin(t*23+phase*2);
     tagged('leaf',()=>plane(apron(series(48,t=>[t*W,tree(t)]),lipY),mix(jungle[1],haze,.6)));
     for(let i=0;i<W/(6*u);i++){const t=R();crown(t*W,tree(t)+rnd(0,22)*u,rnd(7,17)*u,jungle,.55,R()<.15?bloom:null)}
-    for(let i=0;i<3;i++){const t=R();palm(t*W,tree(t)+14*u,rnd(60,96)*u,jungle[1],.5)}
+    for(let i=0;i<3;i++){
+      const t=R(),px=t*W,py=tree(t)+14*u,ph=rnd(60,96)*u;
+      sprite({x:px-ph*.55,y:py-ph*1.45,w:ph*1.1,h:ph*1.55,px,py,kind:'tree',z:1+i,
+        stiff:rnd(.75,1.2),ph:R()*tau,amp:1.15},()=>palm(px,py,ph,jungle[1],.5));
+    }
     // Spray from the Devil's Throat rises above the trees.
     const throat=W*(portrait?.55:rnd(.4,.6));
     for(let i=0;i<420;i++){
@@ -1373,7 +1439,10 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
       const X=t=>abs(s-t)*W,dir=s?-1:1,deep=jungle.map(c=>mix(c,dark,.25));
       for(let i=0;i<18;i++){
         const y=rnd(lipY-30,H),r=rnd(28,70)*u;
-        crown(X(rnd(-.03,.04))+dir*r*rnd(-.2,.5),y,r,deep,0,R()<.12?bloom:null);
+        const bx=X(rnd(-.03,.04))+dir*r*rnd(-.2,.5),bl=R()<.12?bloom:null;
+        if(i<13)crown(bx,y,r,deep,0,bl);
+        else sprite({x:bx-r*1.55,y:y-r*1.45,w:r*3.1,h:r*2.9,px:X(0),py:y+r*.25,kind:'bough',z:10+i,
+          stiff:rnd(.82,1.32),ph:R()*tau,amp:.85,occlude:[bx,y,r*.82,r*.7]},()=>crown(bx,y,r,deep,0,bl));
       }
       for(let i=0;i<3;i++){
         const fx=X(rnd(.05,.15)),fy=H+20,fl=rnd(160,260)*u,fa=-PI/2+dir*rnd(.1,.5),fc=mix(jungle[0],jungle[2],R());
@@ -1666,9 +1735,17 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
         }
       });
     }));
+    let monteSprites=0;
     for(let i=1;i<ridge.length;i++){
       const [x,y]=ridge[i];
-      if(y<H-8&&R()<.7)canopy(x,y+rnd(2,5)*u,rnd(4,8)*u*(1+(y-top)/H*3),d=>hillC(x,y+6,d));
+      if(y<H-8&&R()<.7){
+        const r=rnd(4,8)*u*(1+(y-top)/H*3),cy=y+rnd(2,5)*u;
+        if(monteSprites<9&&r>11*u&&x<W*.52){
+          monteSprites++;
+          sprite({x:x-r*1.5,y:cy-r*1.3,w:r*3,h:r*2.6,px:x,py:cy+r*.45,kind:'bough',clip:'behindSolid',z:5+i,
+            stiff:rnd(.85,1.35),ph:R()*tau,amp:.8},()=>canopy(x,cy,r,d=>hillC(x,y+6,d)));
+        }else canopy(x,cy,r,d=>hillC(x,y+6,d));
+      }
     }
     // The year stands in a clearing on the slope below the masts, its letters
     // seen at an angle, each with its thickness and the shadow it casts.
@@ -1783,6 +1860,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
   }
   dryBrush(image,scale);
   for(const boat of boats)dryBrush(boat.pixels,scale*1.35);
+  for(const sp of sprites)dryBrush(sp.pixels,sp.kind==='cloud'?scale*1.5:scale*1.25);
   g.putImageData(image,0,0);
   // Read the map back as one class per cell: 0 sky, 1 cloud, 2 water, 3 leaf, 4 grass, 5 falls, 6 solid.
   const md=m.getImageData(0,0,mw,mh).data,cells=new Uint8Array(mw*mh);
@@ -1796,7 +1874,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     cells[i]=best;
   }
   mc.width=1;
-  const subjects={boats,portrait,willows,fronds,flora,willow:place==='jardin'?green.map(ink):null,koi:place==='jardin'&&!winter,W,u,foam:ink(milk),orange:ink(local('#ff7629')),
+  const subjects={boats,sprites,portrait,willows,fronds,flora,willow:place==='jardin'?green.map(ink):null,koi:place==='jardin'&&!winter,W,u,foam:ink(milk),orange:ink(local('#ff7629')),
     red:ink(red),gold:ink(local('#f2b644')),shadow:ink(dark),glint:ink(sun),poolCol:ink(mix(green[1],local('#1f717b'),.44)),opacity:fog?.52:rain?.78:1};
   return {pixels:data,subjects,focus,waterline,flow,windline,horizon,falls,snowy,clouds,beacon,surf,sun:sunAt,chimneys,windmill,mask:{w:mw,h:mh,c:cells}};
 }
@@ -2099,12 +2177,12 @@ function prepare(o, make) {
   const ordered=[...live.filter(e=>!glowing(e)),...live.filter(glowing)];
   const liveBuf=new Float32Array(ordered.flat());
 
-  // Refined painterly motion accents: sparse, coherent highlights that move in lockstep
-  // with the smooth 2D wind/water flow field instead of noisy per-dab vibration.
+  // Refined painterly motion accents: water crests, root-anchored meadow grass blades,
+  // and cascading waterfall streaks. Trees and clouds now move as individual painted sprites.
   // x,y,len,wid | ang,kind,depth,room | seed,alpha,top,bottom
-  // kinds: 0 water, 1 leaves, 2 grass, 3 cloud, 4 falls
+  // kinds: 0 water, 2 grass, 4 falls
   const field=[];
-  for(const [c,kind,spc] of [[1,3,22],[2,0,11.5],[4,2,11.5],[3,1,14.5],[5,4,5.2]]){
+  for(const [c,kind,spc] of [[2,0,11.5],[4,2,10.5],[5,4,5.2]]){
     const sp=spc*s;
     for(let y=sp*R();y<H;y+=sp)for(let x=sp*R();x<W;x+=sp){
       const X=x+(R()-.5)*sp,Y=y+(R()-.5)*sp;
@@ -2112,18 +2190,14 @@ function prepare(o, make) {
       // Keep clear of whatever stands in front: the map is only good to a cell.
       const rm=room(X,Y,c,36*s)-W/M.w*.85;
       if(rm<2.2*s)continue;
-      const depth=kind===3?Y/max(1,sky):min(1,max(0,(Y-sky)/(H-sky)));
+      const depth=min(1,max(0,(Y-sky)/(H-sky)));
       let len,wid,ang,alpha,top=0,bottom=H;
       if(kind===0){
         if(depth<.025)continue;
         len=(15+R()*26)*s*(.35+depth*.9);wid=(1.6+R()*2.1)*s*(.45+depth*.7);ang=(R()-.5)*.06;alpha=.26+R()*.22;
-      }else if(kind===1){
-        len=(7+R()*11)*s;wid=(2.6+R()*3.4)*s;ang=angle(2,X,Y,true)+(R()-.5)*.35;alpha=.24+R()*.18;
       }else if(kind===2){
-        if(depth<.06)continue;
-        len=(13+R()*25)*s*(.35+depth);wid=(1.4+R()*1.8)*s*(.55+depth*.6);ang=-PI/2+(R()-.5)*.55;alpha=.34+R()*.22;
-      }else if(kind===3){
-        len=(28+R()*44)*s;wid=(9+R()*15)*s;ang=-.08+(R()-.5)*.22;alpha=.15+R()*.13;
+        if(depth<.08)continue;
+        len=(14+R()*26)*s*(.38+depth);wid=(1.4+R()*1.9)*s*(.55+depth*.6);ang=-PI/2+(R()-.5)*.5;alpha=.38+R()*.24;
       }else{
         const f=falls.find(f=>X>=f[0]-2&&X<=f[1]+2&&Y>=f[2]-2&&Y<=f[3]+2);
         top=f?f[2]:Y-60*s;bottom=f?f[3]:Y+60*s;
@@ -2212,6 +2286,7 @@ function studio() {
     result.master=result.master.transferToImageBitmap();
     const moving=[result.master,result.plan.mask.c.buffer,result.plan.mask.flow.buffer];
     for(const boat of result.scene.subjects.boats)moving.push(boat.pixels.data.buffer);
+    for(const sp of result.scene.subjects.sprites)moving.push(sp.pixels.data.buffer);
     for(const k of ['paint','retouch','live','field'])moving.push(result.plan[k].buf.buffer);
     postMessage(result,moving);
   };
@@ -2574,34 +2649,20 @@ void main(){
   vec2 shift=vec2(0.);
   vec3 tintAdd=vec3(0.);
   float tintMul=1.;
-  // Coherent 2D bough sway for trees & canopy silhouettes (anchored at solids).
+  // Pure light/shadow modulation on distant foliage and meadows (ZERO UV rubber-stretching!).
+  // Trees and clouds move as individual articulated painted sprites in drawSubjects().
   if(flow.r>.005){
-    vec2 wp=vec2(q.x*aspect,q.y)*2.4;
-    float g=gustField(wp,t,u_wind);
-    float boughPh=n2(wp*1.45)*6.2832;
-    float sway=sin(t*.88+boughPh)*(.28+.58*g)+.35*sin(t*1.65+boughPh*1.7)*g;
-    float lean=u_wind*(.55+4.4*g)+sway*1.85;
-    float eddy=(n2(wp*4.2-vec2(u_wind*t*.72,t*.12))-.5)*(.55+1.8*g);
-    vec2 s=vec2(lean+eddy,.22*abs(lean)+.55*sin(t*1.1+boughPh)*(.25+.75*g))*flow.r*u_fade*pxToUV;
-    vec2 qs=clamp(q-s,0.,1.);
-    if(texture(u_land,qs).r*255.<5.5){
-      shift+=s;
-      tintMul+=flow.r*g*(n2(wp*6.5-vec2(u_wind*t*.95,t*.18))-.44)*.085*(1.-.6*u_night)*u_fade;
-    }
+    vec2 wp=vec2(q.x*aspect,q.y)*1.4;
+    float dapple=n2(wp-vec2(u_wind*t*.18,t*.02))-.48;
+    tintMul+=flow.r*dapple*.055*(1.-.65*u_night)*u_fade;
   }
-  // Sweeping Monet/Miyazaki wind waves across grass meadows.
   if(flow.g>.005){
     float gDepth=clamp((q.y-.34)/.66,0.,1.);
-    vec2 gp=vec2(q.x*aspect*2.2,q.y*2.8);
-    float gg=gustField(gp,t*1.1,u_wind);
-    float wave=sin(q.x*aspect*7.2-u_wind*t*1.85+n2(gp*1.3)*3.1);
-    float bend=u_wind*(.45+4.6*gg+1.1*wave*(.35+.65*gg))*(.25+.75*gDepth);
-    vec2 s=vec2(bend,.26*abs(bend))*flow.g*u_fade*pxToUV;
-    vec2 qs=clamp(q-s,0.,1.);
-    if(abs(texture(u_land,qs).r*255.-4.)<.5){
-      shift+=s;
-      tintAdd+=vec3(.048,.044,.022)*flow.g*gg*(.35+.65*gDepth)*(1.-.75*u_night)*u_fade;
-    }
+    vec2 gp=vec2(q.x*aspect*2.1,q.y*2.6);
+    float gg=gustField(gp,t*1.05,u_wind);
+    float cloudShade=n2(vec2(q.x*aspect*.9-u_wind*t*.12,q.y*1.2))-.45;
+    tintMul+=flow.g*cloudShade*.05*(1.-.7*u_night)*u_fade;
+    tintAdd+=vec3(.052,.047,.024)*flow.g*gg*(.3+.7*gDepth)*(1.-.75*u_night)*u_fade;
   }
   // Perspective-foreshortened traveling water swells & reflection shimmer.
   if(flow.b>.005){
@@ -2627,17 +2688,6 @@ void main(){
   }
   vec2 suv=clamp(uv+vec2(-shift.x,shift.y),0.,1.);
   vec3 col=texture(u_tex,suv).rgb;
-  // Continuous 2-phase flow advection for drifting clouds (never reverses).
-  if(flow.a>.01&&cls0<1.5){
-    float cp0=fract(t*.038),cp1=fract(cp0+.5),cw=abs(2.*cp0-1.);
-    vec2 cf=vec2(u_wind*24.,-2.*sin(q.x*4.))*flow.a*u_fade*pxToUV;
-    vec2 q0=clamp(q-cf*cp0,0.,1.),q1=clamp(q-cf*cp1,0.,1.);
-    if(texture(u_land,q0).r*255.<1.5&&texture(u_land,q1).r*255.<1.5){
-      vec3 c0=texture(u_tex,clamp(uv+vec2(-cf.x*cp0,cf.y*cp0),0.,1.)).rgb;
-      vec3 c1=texture(u_tex,clamp(uv+vec2(-cf.x*cp1,cf.y*cp1),0.,1.)).rgb;
-      col=mix(col,mix(c0,c1,cw),flow.a*u_fade*.82);
-    }
-  }
   // Continuous 2-phase downward flow for waterfall curtains.
   if(abs(cls0-5.)<.5){
     float fp0=fract(t*.52+n2(vec2(q.x*aspect*11.,0.))*.38),fp1=fract(fp0+.5),fw=abs(2.*fp0-1.);
@@ -3023,45 +3073,51 @@ function flatEasel(canvas){
   };
 }
 let gpu=null,lost=false;
-// A transparent sheet above the moving water, shared by WebGL and Canvas 2D.
+// A transparent sheet above the painting, shared by WebGL and Canvas 2D.
 // Coordinates are the same 900-unit painting space used by compose().
 const subjects=$('#subjects'),brush=subjects.getContext('2d');
+const layerBuf=sheet(1,1),layerCtx=layerBuf.getContext('2d');
 let afloat;
 function loadSubjects(data,mask){
   afloat=null;
-  const any=data.boats.length||data.willows?.length||data.fronds?.length||data.flora?.length||data.koi;
+  const sprites=data.sprites||[];
+  const any=data.boats.length||sprites.length||data.willows?.length||data.fronds?.length||data.flora?.length||data.koi;
   if(!any){
-    subjects.width=subjects.height=1;
+    subjects.width=subjects.height=layerBuf.width=layerBuf.height=1;
     return;
   }
-  subjects.width=paint.width;subjects.height=paint.height;
+  subjects.width=layerBuf.width=paint.width;
+  subjects.height=layerBuf.height=paint.height;
   const k=subjects.height/900;
   brush.setTransform(subjects.width/data.W,0,0,k,0,0);
+  layerCtx.setTransform(subjects.width/data.W,0,0,k,0,0);
   for(const b of data.boats){
     const {pixels}=b;
     b.tile=sheet(pixels.width,pixels.height);
     b.tile.getContext('2d').putImageData(pixels,0,0);
     delete b.pixels;
   }
-  // Build a fast run-length water clip path whenever koi or boats are present so
-  // fish, wakes and reflections can never spill onto cliffs, islands, rocks or banks.
-  const buildWaterClip=()=>{
-    const p=new Path2D();
-    for(let j=0;j<mask.h;j++){
-      let start=-1;
-      for(let i=0;i<=mask.w;i++){
-        if(i<mask.w&&mask.c[j*mask.w+i]===2){
-          if(start<0)start=i;
-        }else if(start>=0){
-          p.rect(start*data.W/mask.w,j*900/mask.h,(i-start)*data.W/mask.w,900/mask.h+.01);
-          start=-1;
-        }
-      }
-    }
-    return p;
-  };
-  if(data.koi||data.boats.length)data.waterClip=buildWaterClip();
-  if(data.koi)data.pool=data.waterClip;
+  for(const sp of sprites){
+    const {pixels}=sp;
+    sp.tile=sheet(pixels.width,pixels.height);
+    sp.tile.getContext('2d').putImageData(pixels,0,0);
+    delete sp.pixels;
+  }
+  sprites.sort((a,b)=>a.z-b.z);
+  data.skySprites=sprites.filter(s=>s.clip==='sky');
+  data.backSprites=sprites.filter(s=>s.clip==='behindSolid');
+  data.frontSprites=sprites.filter(s=>!s.clip);
+  // Pre-build tiny offscreen alpha masks once (replaces slow multi-hundred-rect Path2D clips).
+  function makeMask(pred){
+    const c=sheet(mask.w,mask.h),ctx=c.getContext('2d'),img=ctx.createImageData(mask.w,mask.h),d=img.data;
+    for(let i=0;i<mask.c.length;i++)if(pred(mask.c[i]))d[i*4+3]=255;
+    ctx.putImageData(img,0,0);
+    return c;
+  }
+  if(data.koi||data.boats.length)data.waterMask=makeMask(v=>v===2);
+  if(data.skySprites.length)data.skyMask=makeMask(v=>v<=1);
+  if(data.backSprites.length)data.behindSolidMask=makeMask(v=>v!==6);
+  if(data.koi)data.pool=data.waterMask;
   // Clamp every boat's lane strictly to contiguous open water in mask.c so no vessel
   // can ever sail into a cliff, island, shoreline or hill on any aspect ratio or seed.
   if(data.boats.length){
@@ -3101,15 +3157,16 @@ function loadSubjects(data,mask){
 }
 function drawSubjects(art){
   if(!afloat)return;
-  const {boats,willows,fronds,flora,willow,W,u,foam,orange,red,gold,shadow,glint,opacity,pool,waterClip}=afloat;
+  const {boats,skySprites,backSprites,frontSprites,willows,fronds,flora,willow,W,u,foam,orange,red,gold,shadow,glint,opacity,pool,waterMask,skyMask,behindSolidMask}=afloat;
   const {sin,cos,atan2,abs,min,max,PI,floor,hypot}=Math,g=brush,k=subjects.height/900;
   g.clearRect(0,0,W,900);
   const fade=opacity*min(1,max(0,(art.clock-art.plan.liveFrom+1.8)/2.6));
-  if(!fade)return;
+  const spriteFade=opacity*min(1,max(0,(art.clock-art.plan.liveFrom*.55)/3.6));
+  if(!fade&&!spriteFade)return;
   const time=reduceMotion.matches?art.plan.liveFrom+6:art.clock;
-  const wind=art.plan.wind||1;
-  // Shared 2D wind-gust field matching the WebGL shader so foreground flora,
-  // weeping willows, fronds and boats all respond to the exact same passing gusts.
+  const wind=art.plan.wind||1,t0=art.plan.liveFrom+6;
+  // Shared 2D wind-gust field matching the WebGL shader so individual tree sprites,
+  // boughs, weeping willows, fronds, wildflowers and boats respond to the same gusts.
   const h2=(ix,iy)=>{const s=sin(ix*127.1+iy*311.7)*43758.5453;return s-floor(s)};
   function n2(x,y){
     const ix=floor(x),iy=floor(y),fx=x-ix,fy=y-iy;
@@ -3123,192 +3180,242 @@ function drawSubjects(art){
     const v=min(1,max(0,(raw-.28)/.58));
     return v*v*(3-2*v);
   }
-  function fleck(x,y,len,w,a,c,alpha){
+  function fleck(x,y,len,w,a,c,alpha,ctx=g){
     const dx=cos(a)*len*.5,dy=sin(a)*len*.5,tx=-sin(a)*w*.5,ty=cos(a)*w*.5;
-    g.fillStyle=c;g.globalAlpha=fade*alpha;g.beginPath();
-    g.moveTo(x-dx,y-dy);g.lineTo(x+tx,y+ty);g.lineTo(x+dx,y+dy);
-    g.lineTo(x+.36*dx-tx,y+.36*dy-ty);g.lineTo(x-.82*dx-tx*.5,y-.82*dy-ty*.5);g.fill();
+    ctx.fillStyle=c;ctx.globalAlpha=fade*alpha;ctx.beginPath();
+    ctx.moveTo(x-dx,y-dy);ctx.lineTo(x+tx,y+ty);ctx.lineTo(x+dx,y+dy);
+    ctx.lineTo(x+.36*dx-tx,y+.36*dy-ty);ctx.lineTo(x-.82*dx-tx*.5,y-.82*dy-ty*.5);ctx.fill();
   }
-  // 1. Living Koi in Jardín: burst-and-glide swimming, curved path-following spines,
-  //    depth diving/surfacing, feathering pectoral & split caudal fins, and trailing pond ripples.
-  if(pool){
-    g.save();g.clip(pool);
-    const shoal=afloat.portrait
-      ? [[.34,422,.14,34,42,.21,0],[.52,556,.18,68,38,.25,1],[.68,452,.13,44,34,.23,2],[.26,645,.13,56,37,.27,0],[.58,690,.16,46,32,.24,3]]
-      : [[.14,538,.085,54,44,.20,0],[.85,542,.085,54,40,.23,1],[.21,685,.095,54,36,.25,2],[.79,688,.095,52,35,.22,3],[.50,565,.18,76,42,.21,0]];
-    const koiPos=(cx,cy,rx,ry,i,s)=>[
-      W*(cx+rx*(.72*sin(s)+.28*sin(s*1.618+i*1.7))),
-      cy+ry*(.68*cos(s*.92+i*.8)+.32*sin(s*1.414+i*2.4))
-    ];
-    shoal.forEach(([cx,cy,rx,ry,size,rate,pat],i)=>{
-      const r=size*u;
-      // Analytic burst-and-glide: crisp tail kicks alternate with serene curved glides.
-      const wb=1.12+i*.14,ph=i*2.17;
-      const arc=tt=>tt*rate+.175*(sin(wb*tt+ph)+.34*sin(2*wb*tt+2*ph));
-      const spd=tt=>rate+.175*wb*(cos(wb*tt+ph)+.68*cos(2*wb*tt+2*ph));
-      const sNow=arc(time+i*7.3),vNow=spd(time+i*7.3);
-      const effort=min(1,max(0,(vNow-rate*.38)/(rate*1.55)));
-      const depth=.58+.36*sin(time*(.19+i*.045)+i*2.1); // 0.22 (deep) .. 0.94 (surface)
-      const swimPh=sNow*(12.5+i*1.1)+i*2.3;
-      const bodyArc=r*1.42/max(60,W*rx);
-      // Sample spine along the fish's actual curved trajectory so turns bend the body organically.
-      const N=18,pts=[];
-      for(let j=0;j<=N;j++){
-        const f=j/N,sAt=sNow-f*bodyArc;
-        const [bx,by]=koiPos(cx,cy,rx,ry,i,sAt);
-        const [nx,ny]=koiPos(cx,cy,rx,ry,i,sAt+.012);
-        const ang=atan2(ny-by,nx-bx);
-        const waveAmp=r*(.018+.22*f*f)*(.26+.74*effort);
-        const sway=waveAmp*sin(swimPh-f*4.9);
-        pts.push([bx-sin(ang)*sway,by+cos(ang)*sway,ang,f]);
+  // Hardware-friendly bitmap alpha-masking (replaces slow multi-rect Path2D clipping).
+  function drawMasked(maskCanvas,drawFn){
+    layerCtx.globalCompositeOperation='source-over';
+    layerCtx.globalAlpha=1;
+    layerCtx.clearRect(0,0,W,900);
+    drawFn(layerCtx);
+    layerCtx.globalCompositeOperation='destination-in';
+    layerCtx.globalAlpha=1;
+    layerCtx.drawImage(maskCanvas,0,0,W,900);
+    layerCtx.globalCompositeOperation='source-over';
+    g.save();g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;
+    g.drawImage(layerBuf,0,0);
+    g.restore();
+  }
+  // Draw an individual painted piece (drifting cloud, pivoting bough, or elastic cantilever tree)
+  // without rubber-stretching pixels.
+  function drawSprite(ctx,sp,spAlpha){
+    const tile=sp.tile;
+    if(!tile||!spAlpha)return;
+    if(sp.kind==='cloud'){
+      const margin=sp.w*.6+40,span=W+2*margin;
+      const raw=sp.x0+wind*sp.speed*(time-t0);
+      const dx=(((raw+margin)%span)+span)%span-margin-sp.x0;
+      const dy=sin(time*.14+sp.ph)*2.2*u;
+      ctx.globalAlpha=spAlpha*.94;
+      ctx.drawImage(tile,sp.x0+dx,sp.y0+dy,sp.w,sp.h);
+      return;
+    }
+    const gLoc=gustAt(sp.px,sp.py,time);
+    const sway=sin(time*(.95+sp.stiff*.42)+sp.ph)*(.32+.68*gLoc);
+    const angle=(wind*(.012+.064*gLoc)+.03*sway)*sp.amp/sp.stiff;
+    if(sp.kind==='tree'){
+      // 5-band elastic cantilever: base stays 100% nailed to the ground while the crown bends.
+      const bands=5,th=tile.height,tw=tile.width;
+      const bendPx=angle*sp.h*.85;
+      ctx.globalAlpha=spAlpha;
+      for(let b=0;b<bands;b++){
+        const f0=b/bands,f1=(b+1)/bands;
+        const hFrac=1-(f0+f1)*.5,curve=hFrac*hFrac;
+        const sx=bendPx*curve,sy=abs(bendPx)*curve*.08;
+        const rot=angle*hFrac*.65;
+        const srcY=max(0,floor(f0*th)-1),srcH=min(th-srcY,Math.ceil((f1-f0)*th)+2);
+        const dstY=sp.y0+(srcY/th)*sp.h,dstH=(srcH/th)*sp.h;
+        ctx.save();ctx.translate(sp.px+sx,dstY+dstH*.5+sy);ctx.rotate(rot);
+        ctx.drawImage(tile,0,srcY,tw,srcH,sp.x0-sp.px,-dstH*.5,sp.w,dstH);
+        ctx.restore();
       }
-      // Trailing wake & surfacing crescent ripples behind the fish.
-      if(depth>.52||effort>.5){
-        const wakeStr=max(effort*.7,max(0,(depth-.45)*1.4));
-        for(let j=1;j<=5;j++){
-          const age=(j/5+(time*.22+i*.31)%1)%1;
-          const [wx,wy]=koiPos(cx,cy,rx,ry,i,sNow-bodyArc*(.4+age*2.2));
-          const [wnx,wny]=koiPos(cx,cy,rx,ry,i,sNow-bodyArc*(.35+age*2.2));
-          const wa=atan2(wny-wy,wnx-wx);
-          const rad=r*(.28+age*.95);
-          g.strokeStyle=foam;g.lineWidth=max(.9,1.8*u*(1-age*.6));
-          g.globalAlpha=fade*(1-age)*wakeStr*.28;
-          g.beginPath();g.arc(wx,wy,rad,wa+PI-.85,wa+PI+.85);g.stroke();
+      return;
+    }
+    // kind === 'bough': pure rigid rotation + subtle branch-joint lift (zero pixel stretching).
+    const bobX=wind*(.4+2.6*gLoc)*sp.amp/sp.stiff+sin(time*(.85+sp.stiff*.3)+sp.ph)*1.2*sp.amp;
+    const bobY=abs(angle)*sp.h*.08+cos(time*(1.1+sp.stiff*.25)+sp.ph)*.7*sp.amp;
+    ctx.save();ctx.translate(sp.px+bobX,sp.py+bobY);ctx.rotate(angle);
+    ctx.globalAlpha=spAlpha;
+    ctx.drawImage(tile,sp.x0-sp.px,sp.y0-sp.py,sp.w,sp.h);
+    ctx.restore();
+  }
+  // Layer 0: Individual drifting clouds occluded cleanly behind mountains, trees and buildings.
+  if(spriteFade&&skySprites&&skySprites.length&&skyMask){
+    drawMasked(skyMask,ctx=>{for(const sp of skySprites)drawSprite(ctx,sp,spriteFade)});
+  }
+  // Layer 1: Background articulated tree crowns occluded cleanly behind bridges/buildings.
+  if(spriteFade&&backSprites&&backSprites.length&&behindSolidMask){
+    drawMasked(behindSolidMask,ctx=>{for(const sp of backSprites)drawSprite(ctx,sp,spriteFade)});
+  }
+  // Layer 2: Living Koi in Jardín (fast bitmap water mask).
+  if(fade&&pool&&waterMask){
+    drawMasked(waterMask,ctx=>{
+      const shoal=afloat.portrait
+        ? [[.34,422,.14,34,42,.21,0],[.52,556,.18,68,38,.25,1],[.68,452,.13,44,34,.23,2],[.26,645,.13,56,37,.27,0],[.58,690,.16,46,32,.24,3]]
+        : [[.14,538,.085,54,44,.20,0],[.85,542,.085,54,40,.23,1],[.21,685,.095,54,36,.25,2],[.79,688,.095,52,35,.22,3],[.50,565,.18,76,42,.21,0]];
+      const koiPos=(cx,cy,rx,ry,i,s)=>[
+        W*(cx+rx*(.72*sin(s)+.28*sin(s*1.618+i*1.7))),
+        cy+ry*(.68*cos(s*.92+i*.8)+.32*sin(s*1.414+i*2.4))
+      ];
+      shoal.forEach(([cx,cy,rx,ry,size,rate,pat],i)=>{
+        const r=size*u;
+        const wb=1.12+i*.14,ph=i*2.17;
+        const arc=tt=>tt*rate+.175*(sin(wb*tt+ph)+.34*sin(2*wb*tt+2*ph));
+        const spd=tt=>rate+.175*wb*(cos(wb*tt+ph)+.68*cos(2*wb*tt+2*ph));
+        const sNow=arc(time+i*7.3),vNow=spd(time+i*7.3);
+        const effort=min(1,max(0,(vNow-rate*.38)/(rate*1.55)));
+        const depth=.58+.36*sin(time*(.19+i*.045)+i*2.1);
+        const swimPh=sNow*(12.5+i*1.1)+i*2.3;
+        const bodyArc=r*1.42/max(60,W*rx);
+        const N=18,pts=[];
+        for(let j=0;j<=N;j++){
+          const f=j/N,sAt=sNow-f*bodyArc;
+          const [bx,by]=koiPos(cx,cy,rx,ry,i,sAt);
+          const [nx,ny]=koiPos(cx,cy,rx,ry,i,sAt+.012);
+          const ang=atan2(ny-by,nx-bx);
+          const waveAmp=r*(.018+.22*f*f)*(.26+.74*effort);
+          const sway=waveAmp*sin(swimPh-f*4.9);
+          pts.push([bx-sin(ang)*sway,by+cos(ang)*sway,ang,f]);
         }
-      }
-      const shOff=r*(.06+.14*depth);
-      const vis=.52+.44*depth;
-      // Soft underwater shadow cast on the pond bed.
-      for(let j=N;j>=0;j--){
-        const [px,py,ang,f]=pts[j];
-        const w=r*(.04+.34*Math.pow(sin(PI*min(1,f*.95+.04)),.78)*(1.08-.45*f));
-        fleck(px+shOff*.6,py+shOff,r*.21,w*.95,ang,shadow,.22*(.5+.5*depth));
-      }
-      // Feathering pectoral fins: spread wide while gliding, tuck smoothly during burst kicks.
-      const [fx,fy,fang]=pts[4];
-      const finSpread=.68+.34*(1-effort)+.14*sin(swimPh-.8);
-      for(const side of [-1,1]){
-        const fa=fang+side*(PI-finSpread);
-        fleck(fx+cos(fa)*r*.21,fy+sin(fa)*r*.21,r*.44,r*.15,fa,pat===2?gold:foam,vis*.56);
-      }
-      // Flowing split caudal (tail) fin lagging smoothly behind the tail peduncle.
-      const [tx,ty,tang]=pts[N], [px0,py0]=pts[N-2];
-      const tailAng=atan2(ty-py0,tx-px0);
-      const tailLag=.26*(.3+.7*effort)*sin(swimPh-5.5);
-      for(const side of [-1,1]){
-        const ca=tailAng+side*.28+tailLag;
-        fleck(tx+cos(ca)*r*.25,ty+sin(ca)*r*.25,r*.56,r*.17,ca,pat===1?foam:pat===2?gold:orange,vis*.72);
-      }
-      // Painted koi body segments from tail to head.
-      for(let j=N;j>=0;j--){
-        const [px,py,ang,f]=pts[j];
-        const w=r*(.045+.36*Math.pow(sin(PI*min(1,f*.96+.03)),.76)*(1.12-.48*f));
-        let col=orange;
-        if(pat===0)col=f<.16?red:f<.36||(f>.62&&f<.78)?foam:orange;
-        else if(pat===1)col=f<.22||(f>.42&&f<.66)?red:foam;
-        else if(pat===2)col=f<.18?orange:gold;
-        else col=f<.2?red:f>.52&&f<.66?shadow:foam;
-        fleck(px,py,r*.21,w*(1+.06*sin(j*7)),ang,col,vis);
-        if(j<14&&j>1)fleck(px-sin(ang)*w*.18,py+cos(ang)*w*.18-r*.02,r*.15,w*.24,ang,glint,vis*.34*depth);
-      }
-      // Delicate dark eyes near the snout.
-      const [hx,hy,hang]=pts[1];
-      for(const side of [-1,1])fleck(hx-sin(hang)*r*.12*side,hy+cos(hang)*r*.12*side,r*.055,r*.045,hang,shadow,vis*.88);
+        if(depth>.52||effort>.5){
+          const wakeStr=max(effort*.7,max(0,(depth-.45)*1.4));
+          for(let j=1;j<=5;j++){
+            const age=(j/5+(time*.22+i*.31)%1)%1;
+            const [wx,wy]=koiPos(cx,cy,rx,ry,i,sNow-bodyArc*(.4+age*2.2));
+            const [wnx,wny]=koiPos(cx,cy,rx,ry,i,sNow-bodyArc*(.35+age*2.2));
+            const wa=atan2(wny-wy,wnx-wx);
+            const rad=r*(.28+age*.95);
+            ctx.strokeStyle=foam;ctx.lineWidth=max(.9,1.8*u*(1-age*.6));
+            ctx.globalAlpha=fade*(1-age)*wakeStr*.28;
+            ctx.beginPath();ctx.arc(wx,wy,rad,wa+PI-.85,wa+PI+.85);ctx.stroke();
+          }
+        }
+        const shOff=r*(.06+.14*depth),vis=.52+.44*depth;
+        for(let j=N;j>=0;j--){
+          const [px,py,ang,f]=pts[j];
+          const w=r*(.04+.34*Math.pow(sin(PI*min(1,f*.95+.04)),.78)*(1.08-.45*f));
+          fleck(px+shOff*.6,py+shOff,r*.21,w*.95,ang,shadow,.22*(.5+.5*depth),ctx);
+        }
+        const [fx,fy,fang]=pts[4];
+        const finSpread=.68+.34*(1-effort)+.14*sin(swimPh-.8);
+        for(const side of [-1,1]){
+          const fa=fang+side*(PI-finSpread);
+          fleck(fx+cos(fa)*r*.21,fy+sin(fa)*r*.21,r*.44,r*.15,fa,pat===2?gold:foam,vis*.56,ctx);
+        }
+        const [tx,ty]=pts[N],[px0,py0]=pts[N-2];
+        const tailAng=atan2(ty-py0,tx-px0),tailLag=.26*(.3+.7*effort)*sin(swimPh-5.5);
+        for(const side of [-1,1]){
+          const ca=tailAng+side*.28+tailLag;
+          fleck(tx+cos(ca)*r*.25,ty+sin(ca)*r*.25,r*.56,r*.17,ca,pat===1?foam:pat===2?gold:orange,vis*.72,ctx);
+        }
+        for(let j=N;j>=0;j--){
+          const [px,py,ang,f]=pts[j];
+          const w=r*(.045+.36*Math.pow(sin(PI*min(1,f*.96+.03)),.76)*(1.12-.48*f));
+          let col=orange;
+          if(pat===0)col=f<.16?red:f<.36||(f>.62&&f<.78)?foam:orange;
+          else if(pat===1)col=f<.22||(f>.42&&f<.66)?red:foam;
+          else if(pat===2)col=f<.18?orange:gold;
+          else col=f<.2?red:f>.52&&f<.66?shadow:foam;
+          fleck(px,py,r*.21,w*(1+.06*sin(j*7)),ang,col,vis,ctx);
+          if(j<14&&j>1)fleck(px-sin(ang)*w*.18,py+cos(ang)*w*.18-r*.02,r*.15,w*.24,ang,glint,vis*.34*depth,ctx);
+        }
+        const [hx,hy,hang]=pts[1];
+        for(const side of [-1,1])fleck(hx-sin(hang)*r*.12*side,hy+cos(hang)*r*.12*side,r*.055,r*.045,hang,shadow,vis*.88,ctx);
+      });
     });
-    g.restore();
   }
-  // 2. Boats with genuine hydrodynamics: unidirectional sailing, tacking turns,
-  //    or gentle anchor heave, plus true curved Kelvin V-wakes and wave-broken reflections.
-  const t0=art.plan.liveFrom+6;
-  function boatPose(b,i,tt){
-    const {x,y,l,travel,mode,dir,speed}=b;
-    const margin=max(l*1.15,75*u),span=W+2*margin;
-    if(mode==='moored'){
-      const bob=tt*(1.28+.15*(i%5))+i*1.9;
-      const sway=sin(tt*.42+i*2.7)*min(2.2*u,travel*.65);
-      const px=x+sway,py=y+min(1.6*u,l*.16)*sin(bob);
-      const heel=.032*cos(bob)+.018*sin(tt*.55+i);
-      return {px,py,scaleX:dir,heel,spd:0};
-    }
-    if(mode==='tack'){
-      const rate=(speed||10*u)/max(18*u,travel*1.35);
-      const ph=(tt-t0)*rate+(dir>0?0:PI)+i*.65;
-      const px=x+travel*sin(ph),vx=cos(ph);
-      const py=y+min(l*.04,3.5*u)*cos(ph)+min(1.8*u,l*.032)*sin(tt*1.45+i*2.3);
-      const rawDir=Math.tanh(vx*6.5);
-      const scaleX=(rawDir<0?-1:1)*max(.16,abs(rawDir));
-      const heel=.025*sin(tt*1.1+i)+.038*vx;
-      return {px,py,scaleX,heel,spd:abs(vx)};
-    }
-    // mode === 'sail': continuous unidirectional passage across the water.
-    const vBase=speed||18*u;
-    const dt=tt-t0;
-    const dtMod=dt+.85*sin(dt*.27+i*2.1);
-    const raw=x+dir*vBase*dtMod;
-    const px=(((raw+margin)%span)+span)%span-margin;
-    const swell=px/(95*u)-tt*1.35*wind+i*1.7;
-    const gLoc=gustAt(px,y,tt);
-    const py=y+min(3.2*u,l*.042)*sin(swell)+min(1.4*u,l*.02)*sin(tt*.72+i*3.1);
-    const heel=.032*cos(swell)+dir*(.012+.036*gLoc);
-    return {px,py,scaleX:dir,heel,spd:.75+.25*gLoc};
-  }
-  boats.forEach((b,i)=>{
-    const {tile,l,mode}=b;
-    const pose=boatPose(b,i,time);
-    const {px,py,scaleX,heel,spd}=pose;
-    const dabs=min(56,max(10,Math.ceil(l*k))),strips=min(32,max(4,Math.ceil(tile.height/4)));
-    // Clip wakes and water reflections strictly to open water cells.
-    if(waterClip){g.save();g.clip(waterClip)}
-    if(mode==='moored'){
-      // Gentle concentric water-lapping rings around anchored hulls.
-      for(let j=0;j<2;j++){
-        const age=(time*.28+i*.37+j*.5)%1;
-        g.strokeStyle=foam;g.lineWidth=max(.7,.9*u*(1-age*.6));
-        g.globalAlpha=fade*(1-age)*.34;
-        g.beginPath();g.ellipse(px,py+u,l*(.65+age*1.1),l*(.18+age*.3),0,0,2*PI);g.stroke();
+  // Layer 3: Boats (wakes & reflections masked cleanly to waterMask; hulls & sails above).
+  if(fade&&boats.length){
+    function boatPose(b,i,tt){
+      const {x,y,l,travel,mode,dir,speed}=b;
+      const margin=max(l*1.15,75*u),span=W+2*margin;
+      if(mode==='moored'){
+        const bob=tt*(1.28+.15*(i%5))+i*1.9;
+        const sway=sin(tt*.42+i*2.7)*min(2.2*u,travel*.65);
+        const px=x+sway,py=y+min(1.6*u,l*.16)*sin(bob);
+        const heel=.032*cos(bob)+.018*sin(tt*.55+i);
+        return {px,py,scaleX:dir,heel,spd:0};
       }
-    }else{
-      // Curved Kelvin V-wake sampled along the boat's actual past positions.
-      const wakeDur=mode==='tack'?4.2:6.5;
-      for(let j=0;j<dabs;j++){
-        const age=(j/dabs+time*.16)%1;
-        const past=boatPose(b,i,time-age*wakeDur);
-        if(abs(past.px-px)>W*.45)continue; // skip across wrap-around seam
-        const side=j%2?1:-1,sgn=past.scaleX<0?-1:1;
-        const arm=j%3===0?0:side; // two diverging Kelvin arms + centerline froth
-        const wx=past.px-sgn*l*(.38+.18*age)+l*.04*sin(j*11);
-        const wy=past.py+arm*l*(.03+.22*age)*(.5+.5*past.spd)+l*.035*sin(j*17+time*.8);
-        const ang=-arm*sgn*.16+.06*sin(j*8);
-        fleck(wx,wy,l*(.06+.16*past.spd)*(.85+.3*cos(j*13)),max(1.2,l*.028)*(1-age*.55),
-          ang,j%5?foam:glint,(1-age)*(.16+.64*past.spd));
+      if(mode==='tack'){
+        const rate=(speed||10*u)/max(18*u,travel*1.35);
+        const ph=(tt-t0)*rate+(dir>0?0:PI)+i*.65;
+        const px=x+travel*sin(ph),vx=cos(ph);
+        const py=y+min(l*.04,3.5*u)*cos(ph)+min(1.8*u,l*.032)*sin(tt*1.45+i*2.3);
+        const rawDir=Math.tanh(vx*6.5);
+        const scaleX=(rawDir<0?-1:1)*max(.16,abs(rawDir));
+        const heel=.025*sin(tt*1.1+i)+.038*vx;
+        return {px,py,scaleX,heel,spd:abs(vx)};
       }
+      const vBase=speed||18*u,dt=tt-t0,dtMod=dt+.85*sin(dt*.27+i*2.1);
+      const raw=x+dir*vBase*dtMod;
+      const px=(((raw+margin)%span)+span)%span-margin;
+      const swell=px/(95*u)-tt*1.35*wind+i*1.7;
+      const gLoc=gustAt(px,y,tt);
+      const py=y+min(3.2*u,l*.042)*sin(swell)+min(1.4*u,l*.02)*sin(tt*.72+i*3.1);
+      const heel=.032*cos(swell)+dir*(.012+.036*gLoc);
+      return {px,py,scaleX:dir,heel,spd:.75+.25*gLoc};
     }
-    // Wave-broken reflection matching the boat's current heading, heave and heel.
-    const w=tile.width/k,h=tile.height/k;
-    for(let j=0;j<strips;j++){
-      const f=(j+.28*sin(j*6+time*1.3))/strips,offset=sin(j*2.1+time*1.85+i)*l*(.016+.11*f);
-      g.globalAlpha=fade*(.54+.16*sin(j*17+time*1.8))*(1-f);
-      const span=.68+.26*sin(j*37+time*.62),start=(1-span)*(.5+.44*sin(j*29));
-      g.save();g.translate(px+offset,py+f*h*.7);g.scale(scaleX,1);
-      g.drawImage(tile,start*tile.width,(1-f)*max(0,tile.height-6),tile.width*span,1,
-        w*(start-.5),0,w*span,max(.7,l*.014));
+    const poses=boats.map((b,i)=>boatPose(b,i,time));
+    const drawWaterEffects=ctx=>{
+      boats.forEach((b,i)=>{
+        const {tile,l,mode}=b,{px,py,scaleX,heel,spd}=poses[i];
+        const dabs=min(56,max(10,Math.ceil(l*k))),strips=min(32,max(4,Math.ceil(tile.height/4)));
+        if(mode==='moored'){
+          for(let j=0;j<2;j++){
+            const age=(time*.28+i*.37+j*.5)%1;
+            ctx.strokeStyle=foam;ctx.lineWidth=max(.7,.9*u*(1-age*.6));
+            ctx.globalAlpha=fade*(1-age)*.34;
+            ctx.beginPath();ctx.ellipse(px,py+u,l*(.65+age*1.1),l*(.18+age*.3),0,0,2*PI);ctx.stroke();
+          }
+        }else{
+          const wakeDur=mode==='tack'?4.2:6.5;
+          for(let j=0;j<dabs;j++){
+            const age=(j/dabs+time*.16)%1;
+            const past=boatPose(b,i,time-age*wakeDur);
+            if(abs(past.px-px)>W*.45)continue;
+            const side=j%2?1:-1,sgn=past.scaleX<0?-1:1,arm=j%3===0?0:side;
+            const wx=past.px-sgn*l*(.38+.18*age)+l*.04*sin(j*11);
+            const wy=past.py+arm*l*(.03+.22*age)*(.5+.5*past.spd)+l*.035*sin(j*17+time*.8);
+            const ang=-arm*sgn*.16+.06*sin(j*8);
+            fleck(wx,wy,l*(.06+.16*past.spd)*(.85+.3*cos(j*13)),max(1.2,l*.028)*(1-age*.55),
+              ang,j%5?foam:glint,(1-age)*(.16+.64*past.spd),ctx);
+          }
+        }
+        const w=tile.width/k,h=tile.height/k;
+        for(let j=0;j<strips;j++){
+          const f=(j+.28*sin(j*6+time*1.3))/strips,offset=sin(j*2.1+time*1.85+i)*l*(.016+.11*f);
+          ctx.globalAlpha=fade*(.54+.16*sin(j*17+time*1.8))*(1-f);
+          const span=.68+.26*sin(j*37+time*.62),start=(1-span)*(.5+.44*sin(j*29));
+          ctx.save();ctx.translate(px+offset,py+f*h*.7);ctx.scale(scaleX,1);
+          ctx.drawImage(tile,start*tile.width,(1-f)*max(0,tile.height-6),tile.width*span,1,
+            w*(start-.5),0,w*span,max(.7,l*.014));
+          ctx.restore();
+        }
+      });
+    };
+    if(waterMask)drawMasked(waterMask,drawWaterEffects);
+    else drawWaterEffects(g);
+    boats.forEach((b,i)=>{
+      const {tile,l,mode}=b,{px,py,scaleX,heel,spd}=poses[i];
+      const w=tile.width/k,h=tile.height/k;
+      g.save();g.translate(px,py);g.rotate(heel);g.scale(scaleX,1);g.globalAlpha=fade;
+      g.drawImage(tile,-w/2,-h+5/k,w,h);
       g.restore();
-    }
-    if(waterClip)g.restore();
-    g.save();g.translate(px,py);g.rotate(heel);g.scale(scaleX,1);g.globalAlpha=fade;
-    g.drawImage(tile,-w/2,-h+5/k,w,h);
-    g.restore();
-    if(mode!=='moored'){
-      if(waterClip){g.save();g.clip(waterClip)}
-      // Bow wave curl & waterline foam right along the moving hull.
-      const sgn=scaleX<0?-1:1;
-      fleck(px+sgn*l*.44,py+1.2*u,l*.28,2.1*u,heel-sgn*.14,foam,.62*spd);
-      for(let j=0;j<min(10,dabs*.25);j++){
-        fleck(px+l*.42*sin(j*11),py+u*(1.5+.8*sin(j+time*1.8)),l*.2,1.6*u,heel,foam,.46);
+      if(mode!=='moored'){
+        const sgn=scaleX<0?-1:1;
+        fleck(px+sgn*l*.44,py+1.2*u,l*.28,2.1*u,heel-sgn*.14,foam,.58*spd);
       }
-      if(waterClip)g.restore();
-    }
-  });
+    });
+  }
+  // Layer 4: Foreground Individual Articulated Trees & Foliage Boughs (ombú, pines, poplars, palms, jungle).
+  if(spriteFade&&frontSprites&&frontSprites.length){
+    for(const sp of frontSprites)drawSprite(g,sp,spriteFade);
+  }
+  if(!fade){g.globalAlpha=1;return;}
   // 3. Weeping Willow Curtains in Jardín: arc-length-preserving multi-segment chains
   //    with traveling phase-lagged wind gusts propagating down from bough to tip.
   if(willows&&willows.length&&willow){
@@ -3498,12 +3605,12 @@ function commission(options,instant=false){
   function display({scene,master,plan}){
     worker?.terminate();
     worker=null;
-    engrave(master,scene.focus);
     const blank=gpu.size(options.width,options.height);
+    loadSubjects(scene.subjects,plan.mask);
+    engrave(master,scene.focus,scene.subjects);
     gpu.master(master);
     if(!gpu.keeps)master.close?.();
     gpu.load(plan);
-    loadSubjects(scene.subjects,plan.mask);
     art={plan,night:options.night?1:0,clock:0,drawn:0,ri:0,rt:0,liveAt:0,phase:'paint'};
     if(options.instant){
       // Paused or resized: lay every stroke at once, so the picture is the same one.
@@ -3685,12 +3792,22 @@ function choose(key,value){
   changed();
 }
 narrow.addEventListener('change',()=>{closeMenu(false);syncPicker()});
-function engrave(layer,focus) {
+function engrave(layer,focus,subj) {
   const stamp=$('#stamp'),g=stamp.getContext('2d');
   const size=Math.min(layer.width*.55,layer.height*.33);
   const x=Math.min(layer.width-size,Math.max(0,layer.width*focus.x-size*.5));
   const y=Math.min(layer.height-size,Math.max(0,layer.height*focus.y-size*.5));
+  const overlay=(ctx,cx,cy,cw,ch,dw,dh)=>{
+    if(!subj)return;
+    const k=layer.height/900;
+    ctx.save();
+    ctx.scale(dw/cw,dh/ch);ctx.translate(-cx,-cy);ctx.scale(layer.width/subj.W,k);
+    for(const sp of subj.sprites||[])if(sp.tile&&sp.kind!=='cloud')ctx.drawImage(sp.tile,sp.x0,sp.y0,sp.w,sp.h);
+    for(const b of subj.boats||[])if(b.tile){const bw=b.tile.width/k,bh=b.tile.height/k;ctx.drawImage(b.tile,b.x-bw/2,b.y-bh+5/k,bw,bh)}
+    ctx.restore();
+  };
   g.drawImage(layer,x,y,size,size,0,0,stamp.width,stamp.height);
+  overlay(g,x,y,size,size,stamp.width,stamp.height);
   // Two inks on cream paper. Vary the hatch density with local luminance.
   const print=g.getImageData(0,0,stamp.width,stamp.height),p=print.data;
   for(let i=0;i<p.length;i+=4){
@@ -3701,11 +3818,12 @@ function engrave(layer,focus) {
   }
   g.putImageData(print,0,0);
   stamp.parentElement.dataset.no=String(st.place+1).padStart(2,'0');
-  const mini=$('#card-open canvas');
+  const mini=$('#card-open canvas'),mg=mini.getContext('2d');
   const crop=Math.min(layer.height,layer.width*mini.height/mini.width);
   const cropWidth=crop*mini.width/mini.height;
-  mini.getContext('2d').drawImage(layer,(layer.width-cropWidth)/2,
-    Math.max(0,Math.min(layer.height-crop,focus.y*layer.height-crop/2)),cropWidth,crop,0,0,mini.width,mini.height);
+  const mx=(layer.width-cropWidth)/2,my=Math.max(0,Math.min(layer.height-crop,focus.y*layer.height-crop/2));
+  mg.drawImage(layer,mx,my,cropWidth,crop,0,0,mini.width,mini.height);
+  overlay(mg,mx,my,cropWidth,crop,mini.width,mini.height);
 }
 function paper(){
   const tile=sheet(150,150),g=tile.getContext('2d'),grain=g.createImageData(150,150);

@@ -334,10 +334,10 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
   const shape = (x,y) => [x*W,y*H];
   const focus = {x:.5,y:.25};
   let waterline=1.1, windline=.48, flow='grass', horizon=.45;
-  const falls=[],clouds=[],surf=[],boats=[];
+  const falls=[],clouds=[],surf=[],boats=[],willows=[],fronds=[],flora=[];
   // Paint each boat once on a transparent, tightly cropped sheet. Nothing
   // from its hull, rigging or shadow should enter the underlying water map.
-  function vessel(x,y,l,travel,paint){
+  function vessel(x,y,l,travel,paint,opts={}){
     const target=g,k=canvas.height/H,w=Math.ceil(1.5*l*k)+6,h=Math.ceil(1.7*l*k)+8;
     const tile=typeof OffscreenCanvas==='function'?new OffscreenCanvas(w,h):
       Object.assign(document.createElement('canvas'),{width:w,height:h});
@@ -346,7 +346,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     m.save();m.beginPath();m.rect(0,0,0,0);m.clip();
     paint();
     m.restore();mInk='';g=target;
-    boats.push({x,y,l,travel,pixels:tile.getContext('2d').getImageData(0,0,w,h)});
+    boats.push({x,y,l,travel,mode:opts.mode||'sail',dir:opts.dir||1,speed:opts.speed||0,pixels:tile.getContext('2d').getImageData(0,0,w,h)});
   }
   let beacon=null,sunAt=null;
   g.scale(canvas.width/W,canvas.height/H);
@@ -651,13 +651,22 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     }
   }
   function flowers(x,y,width,height,count) {tagged(tag||'grass',()=>{
+    const stride=Math.max(4,Math.floor(count/38));
     for(let i=0;i<count;i++){
       const cx=rnd(x,x+width),cy=y-R()*height*.47,h=rnd(.17,1)*height;
       const lean=rnd(-.31,.52)+sin(cx/(54*u))*.21, dx=h*lean;
-      mark(cx+dx*.5,cy-h*.5,h*1.13,rnd(1.1,7)*u,-1.57+lean,pick(green),.9);
-      if(R()<.71||winter)continue;
-      const r=rnd(2,10)*u, c=pick(petals);
-      for(let j=-2;j<=2;j++)mark(cx+dx+j*r*.29,cy-h+abs(j)*r*.14,r*1.22,r*.68,-1.6+j*.64,mix(c,milk,R()*.47));
+      const sw=rnd(1.1,7)*u,sc=pick(green);
+      const hasBloom=!(R()<.71||winter);
+      const r=hasBloom?rnd(2,10)*u:0, bc=hasBloom?pick(petals):null;
+      const hero=flora.length<44&&i%stride===0&&h>height*.46&&cy>H*.74;
+      if(hero){
+        flora.push({x:cx,y:cy,h,lean,w:min(sw,4.2*u),c:ink(sc),tip:ink(mix(sc,sun,.24)),
+          r,bc:bc?ink(mix(bc,milk,.2)):null,ph:R()*tau,stiff:rnd(.75,1.35)});
+        if(!still)continue;
+      }
+      mark(cx+dx*.5,cy-h*.5,h*1.13,sw,-1.57+lean,sc,.9);
+      if(!hasBloom)continue;
+      for(let j=-2;j<=2;j++)mark(cx+dx+j*r*.29,cy-h+abs(j)*r*.14,r*1.22,r*.68,-1.6+j*.64,mix(bc,milk,R()*.47));
       disc(cx+dx,cy-h+r*.37,r*.29,dark);
     }
   })}
@@ -821,14 +830,14 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
         if(R()<.3)disc(xx,yy-R()*24*size,1.7*size,milk,.84);
       }
     }
-    // A lateen sail and its broken wake below the headland.
-    const sx=(portrait?.262:.272)*W,sy=portrait?425:451,l=min(86*u,W*.146);
-    vessel(sx,sy,l,.108*W,()=>{
+    // A lateen sail tacking cleanly across the open sea to the left of the headland.
+    const sx=(portrait?.24:.21)*W,sy=portrait?425:451,l=min(86*u,W*.146);
+    vessel(sx,sy,l,.135*W,()=>{
       plane([[sx,sy],[sx-l*.61,sy-6],[sx+l*.54,sy-7],[sx+l*.34,sy+4]],dark);
       stroke([[sx,sy],[sx,sy-l]],dark,2*u);
       plane([[sx-2*u,sy-l],[sx-l*.44,sy-13*u],[sx-2*u,sy-16*u]],milk);
       plane([[sx+3*u,sy-l*.81],[sx+l*.45,sy-11*u],[sx+3*u,sy-13*u]],local('#e07636'));
-    });
+    },{mode:'tack',dir:1,speed:14*u});
     flowers(0,940,(portrait?.6:.38)*W,(portrait?255:190)*u,413);focus.x=x/W;focus.y=.17;
   }
   function pampa() {
@@ -965,15 +974,31 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
       bush(X(.035),329,73*u);
       for(let j=0;j<12;j++)bush(X(rnd(0,.084)),rnd(344,381),rnd(14,42)*u);
       stroke([[X(0),338],[X(.046),87],[X(.18),-20]],dark,39*u);
-      tagged('leaf',()=>{for(let i=0;i<60;i++){
-        const t=R()*.361,x=X(t),h=rnd(60,346)*(1-t*2);
-        stroke([[x,-10],[x+17*u,h*.72],[x,h]],green[0],1.4*u,.74);
-        for(let j=0;j<56;j++){
+      // Paint only the upper willow crown on canvas; the long hanging curtains
+      // swing freely with catenary wind physics in drawSubjects().
+      tagged('leaf',()=>{for(let i=0;i<22;i++){
+        const t=R()*.32,x=X(t),h=rnd(24,78)*(1-t*1.6);
+        for(let j=0;j<16;j++){
           const y=R()*h;
-          mark(x+sin(y/h*3.14)*17*u+rnd(-9,9)*u,y,rnd(5,23)*u,rnd(1.5,6)*u,rnd(.76,2.43),
-            spring && y<h*.27?pick([local('#ee82a3'),local('#f3b7ae'),milk]):pick(green),.87);
+          mark(x+rnd(-12,12)*u,y,rnd(7,22)*u,rnd(2.5,7)*u,rnd(.6,2.5),
+            spring&&y<h*.35?pick([local('#ee82a3'),local('#f3b7ae'),milk]):pick(green),.88);
         }
       }});
+      const strands=24;
+      for(let i=0;i<strands;i++){
+        const f=.015+(i+.2+R()*.6)/strands*.345,x0=X(f);
+        const h=rnd(115,345)*(1-f*1.85),stiff=rnd(.72,1.35),ph=R()*tau;
+        const blossom=spring?[ink(local('#ee82a3')),ink(local('#f3b7ae')),ink(milk)]:null;
+        willows.push({x0,y0:-6,h,stiff,ph,depth:i%3,side:side?-1:1,seed:R()*99,blossom});
+        if(still)tagged('leaf',()=>{
+          stroke([[x0,-10],[x0+14*u,h*.72],[x0,h]],green[0],1.4*u,.74);
+          for(let j=0;j<32;j++){
+            const y=R()*h;
+            mark(x0+sin(y/h*3.14)*14*u+rnd(-7,7)*u,y,rnd(5,20)*u,rnd(1.5,5.5)*u,rnd(.76,2.43),
+              spring&&y<h*.28?pick([local('#ee82a3'),local('#f3b7ae'),milk]):pick(green),.87);
+          }
+        });
+      }
     }
     tagged('solid',()=>{for(let i=0;i<420;i++){
       const t=sqrt(R()),x=W*(.5+pick([-1,1])*rnd(.07,.53)+.1*sin(t*14));
@@ -1040,7 +1065,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     for(const [y,w,c] of [[347,12,dark],[341,4,local('#ecc397')],[354,3,milk]])
       stroke([[0,y],[W,y]],c,w*u);
     for(let j=0;j<29;j++)mark(W*j/28,343,21*u,5*u,1.57,dark);
-    for(const [t,base,len,colour] of [[.5,390,79,milk],[.139,456,166,red],[.855,511,212,dark]]){
+    for(const [t,base,len,colour,dir,spd] of [[.5,390,79,milk,1,22],[.139,456,166,red,1,15],[.855,511,212,dark,-1,13]]){
       const y=portrait?356+(base-350)*.89:base,l=min(len*u,W*.235);
       const travel=(t===.5 ? .13 : .078)*W,margin=travel+.59*l;
       const x=max(margin,min(W-margin,t*W)),mx=x+l*.04,top=y-l*1.51;
@@ -1062,7 +1087,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
           });
         }
         plane([[mx,top],[mx+l*.23,top+l*.04],[mx,top+l*.09]],red);
-      });
+      },{mode:'sail',dir,speed:spd*u});
     }
     tag='solid';
     for(const x of [W*.054,W*.142,W*.94]){
@@ -1350,9 +1375,21 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
         const y=rnd(lipY-30,H),r=rnd(28,70)*u;
         crown(X(rnd(-.03,.04))+dir*r*rnd(-.2,.5),y,r,deep,0,R()<.12?bloom:null);
       }
-      for(let i=0;i<3;i++)frond(X(rnd(.05,.15)),H+20,rnd(160,260)*u,-PI/2+dir*rnd(.1,.5),mix(jungle[0],jungle[2],R()));
-      for(let i=0;i<5;i++)leaf(X(rnd(0,.12)),rnd(720,920),rnd(110,190)*u,-PI/2+dir*rnd(.4,1.2),mix(jungle[1],jungle[3],R()*.6));
-      for(let i=0;i<4;i++)frond(X(rnd(0,.04)),H+rnd(0,30),rnd(240,380)*u,-PI/2+dir*rnd(.35,.9),mix(jungle[1],jungle[2],R()));
+      for(let i=0;i<3;i++){
+        const fx=X(rnd(.05,.15)),fy=H+20,fl=rnd(160,260)*u,fa=-PI/2+dir*rnd(.1,.5),fc=mix(jungle[0],jungle[2],R());
+        fronds.push({type:'frond',x:fx,y:fy,l:fl,a:fa,curl:(cos(fa)>0?1:-1)*rnd(.5,.9),c:ink(fc),lit:ink(mix(fc,sun,.22)),shd:ink(mix(fc,shade,.28)),ph:R()*tau,stiff:rnd(.8,1.25)});
+        if(still)frond(fx,fy,fl,fa,fc);
+      }
+      for(let i=0;i<5;i++){
+        const lx=X(rnd(0,.12)),ly=rnd(720,920),ll=rnd(110,190)*u,la=-PI/2+dir*rnd(.4,1.2),lc=mix(jungle[1],jungle[3],R()*.6);
+        fronds.push({type:'leaf',x:lx,y:ly,l:ll,a:la,w:ll*rnd(.26,.36),c:ink(lc),lit:ink(mix(lc,sun,.38)),shd:ink(mix(lc,shade,.45)),ph:R()*tau,stiff:rnd(.75,1.2)});
+        if(still)leaf(lx,ly,ll,la,lc);
+      }
+      for(let i=0;i<4;i++){
+        const fx=X(rnd(0,.04)),fy=H+rnd(0,30),fl=rnd(240,380)*u,fa=-PI/2+dir*rnd(.35,.9),fc=mix(jungle[1],jungle[2],R());
+        fronds.push({type:'frond',x:fx,y:fy,l:fl,a:fa,curl:(cos(fa)>0?1:-1)*rnd(.5,.9),c:ink(fc),lit:ink(mix(fc,sun,.22)),shd:ink(mix(fc,shade,.28)),ph:R()*tau,stiff:rnd(.8,1.25)});
+        if(still)frond(fx,fy,fl,fa,fc);
+      }
     }
     focus.x=portrait?.5:.33;focus.y=(lipY+60)/H;
   }
@@ -1447,15 +1484,15 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
         mark(X(v),Y(1040)+rnd(0,14)*u,rnd(4,10)*u,rnd(1,2)*u,0,mix(far(c),local('#5f8599'),.5),.3);
       }
     }
-    // Dinghies crossing Embalse between the islands and the town.
-    for(const [t,y,h] of [[.089,511,34],[.212,462,25],[.26,491,18],[.4,416,11]]){
+    // Dinghies tacking across Embalse between the islands and the town.
+    for(const [t,y,h,dir] of [[.089,511,34,1],[.212,462,25,-1],[.26,491,18,1],[.4,416,11,-1]]){
       const x=t*W,r=h*u;
       if(y< hz+5)continue;
-      vessel(x,y,r,(t===.4?.026:.037)*W,()=>{
+      vessel(x,y,r,(t===.4?.028:.042)*W,()=>{
         mark(x,y,1.3*r,4*u,0,dark);
         plane([[x,y-r],[x-r*.48,y-3*u],[x,y-4*u]],milk);
         plane([[x+r*.1,y-r*.8],[x+r*.4,y-3*u],[x+r*.1,y-3*u]],t<.1?red:milk);
-      });
+      },{mode:'tack',dir,speed:(6+h*.22)*u});
     }
     // The cerro: a long convex flank from the bottom corner to a broad top.
     const top=hz+(portrait?46:62);
@@ -1540,7 +1577,7 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
         town.push([y,()=>vessel(x,y-5*u,7*u,3*u,()=>{
           mark(x,y-5*u,6*u,1.8*u,0,pick([milk,local('#d64b3a'),local('#3d6fa8')]),.95);
           if(R()<.5)stroke([[x,y-5*u],[x,y-14*u]],mix(milk,haze,.2),.5*u,.9);
-        })]);
+        },{mode:'moored',dir:i%2?1:-1})]);
       }
       town.sort((a,b)=>a[0]-b[0]).forEach(([,fn])=>fn());
     });
@@ -1759,8 +1796,8 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
     cells[i]=best;
   }
   mc.width=1;
-  const subjects={boats,portrait,willow:place==='jardin'?green.map(ink):null,koi:place==='jardin'&&!winter,W,u,foam:ink(milk),orange:ink(local('#ff7629')),
-    red:ink(red),shadow:ink(dark),glint:ink(sun),opacity:fog?.52:rain?.78:1};
+  const subjects={boats,portrait,willows,fronds,flora,willow:place==='jardin'?green.map(ink):null,koi:place==='jardin'&&!winter,W,u,foam:ink(milk),orange:ink(local('#ff7629')),
+    red:ink(red),gold:ink(local('#f2b644')),shadow:ink(dark),glint:ink(sun),poolCol:ink(mix(green[1],local('#1f717b'),.44)),opacity:fog?.52:rain?.78:1};
   return {pixels:data,subjects,focus,waterline,flow,windline,horizon,falls,snowy,clouds,beacon,surf,sun:sunAt,chimneys,windmill,mask:{w:mw,h:mh,c:cells}};
 }
 
@@ -1925,11 +1962,11 @@ function prepare(o, make) {
     return D<95;
   }
   const wet=o.weather==='lluvia',misty=o.weather==='niebla',windDir=R()<.5?-1:1;
-  if(scene.waterline<.98)for(let k=0,tries=0;k<260&&tries<4000;tries++){
-    const y=(scene.waterline+.008+R()*(.99-scene.waterline))*H,x=R()*W,P=2.4+R()*3,vx=(R()-.5)*16*s;
-    const depth=(y-water)/(H-water),gl=(10+R()*28)*s*(.45+depth);
+  if(scene.waterline<.98)for(let k=0,tries=0;k<220&&tries<4000;tries++){
+    const y=(scene.waterline+.008+R()*(.99-scene.waterline))*H,x=R()*W,P=2.8+R()*3.2,vx=windDir*(5+R()*11)*s;
+    const depth=(y-water)/(H-water),gl=(12+R()*28)*s*(.45+depth);
     if(!calm(x,y)||!along(x,y,vx*P,0,2,gl*.6))continue;
-    add(x,y,vx,0,gl,(1.6+R()*2.2)*s*(.6+depth*.7),(R()-.5)*.08,P,R(),.45+R()*.4,0,R());k++;
+    add(x,y,vx,0,gl,(1.5+R()*2.1)*s*(.6+depth*.7),(R()-.5)*.06,P,R(),.36+R()*.34,0,R());k++;
   }
   for(const [x0,x1,y0,y1] of falls){
     for(let k=0;k<(x1-x0)*(y1-y0)/(600*s*s);k++){
@@ -2062,49 +2099,118 @@ function prepare(o, make) {
   const ordered=[...live.filter(e=>!glowing(e)),...live.filter(glowing)];
   const liveBuf=new Float32Array(ordered.flat());
 
-  // The finished painting never sets: water, leaves, grass, cloud and falling water
-  // are covered with strokes of their own paint that ripple, sway, churn and pour.
+  // Refined painterly motion accents: sparse, coherent highlights that move in lockstep
+  // with the smooth 2D wind/water flow field instead of noisy per-dab vibration.
   // x,y,len,wid | ang,kind,depth,room | seed,alpha,top,bottom
   // kinds: 0 water, 1 leaves, 2 grass, 3 cloud, 4 falls
   const field=[];
-  for(const [c,kind,spc] of [[1,3,10],[2,0,6.2],[4,2,6],[3,1,4.1],[5,4,4.4]]){
+  for(const [c,kind,spc] of [[1,3,22],[2,0,11.5],[4,2,11.5],[3,1,14.5],[5,4,5.2]]){
     const sp=spc*s;
     for(let y=sp*R();y<H;y+=sp)for(let x=sp*R();x<W;x+=sp){
       const X=x+(R()-.5)*sp,Y=y+(R()-.5)*sp;
       if(cls(X,Y)!==c)continue;
       // Keep clear of whatever stands in front: the map is only good to a cell.
-      const rm=room(X,Y,c,32*s)-W/M.w*.75;
-      if(rm<2*s)continue;
+      const rm=room(X,Y,c,36*s)-W/M.w*.85;
+      if(rm<2.2*s)continue;
       const depth=kind===3?Y/max(1,sky):min(1,max(0,(Y-sky)/(H-sky)));
       let len,wid,ang,alpha,top=0,bottom=H;
       if(kind===0){
         if(depth<.025)continue;
-        len=(9+R()*18)*s*(.35+depth*.9);wid=(1.8+R()*2.4)*s*(.5+depth*.8);ang=(R()-.5)*.08;alpha=.7+R()*.25;
+        len=(15+R()*26)*s*(.35+depth*.9);wid=(1.6+R()*2.1)*s*(.45+depth*.7);ang=(R()-.5)*.06;alpha=.26+R()*.22;
       }else if(kind===1){
-        len=(5+R()*8)*s;wid=(2.2+R()*2.6)*s;ang=angle(2,X,Y,true)+(R()-.5)*.5;alpha=.85+R()*.15;
+        len=(7+R()*11)*s;wid=(2.6+R()*3.4)*s;ang=angle(2,X,Y,true)+(R()-.5)*.35;alpha=.24+R()*.18;
       }else if(kind===2){
         if(depth<.06)continue;
-        len=(10+R()*22)*s*(.35+depth);wid=(1.5+R()*1.8)*s*(.6+depth*.6);ang=-PI/2+(R()-.5)*.7;alpha=.8+R()*.2;
+        len=(13+R()*25)*s*(.35+depth);wid=(1.4+R()*1.8)*s*(.55+depth*.6);ang=-PI/2+(R()-.5)*.55;alpha=.34+R()*.22;
       }else if(kind===3){
-        len=(16+R()*30)*s;wid=(6+R()*9)*s;ang=-.12+(R()-.5)*.4;alpha=.6+R()*.3;
+        len=(28+R()*44)*s;wid=(9+R()*15)*s;ang=-.08+(R()-.5)*.22;alpha=.15+R()*.13;
       }else{
         const f=falls.find(f=>X>=f[0]-2&&X<=f[1]+2&&Y>=f[2]-2&&Y<=f[3]+2);
         top=f?f[2]:Y-60*s;bottom=f?f[3]:Y+60*s;
-        len=(14+R()*26)*s;wid=(1.8+R()*2.6)*s;ang=PI/2+(R()-.5)*.04;alpha=.65+R()*.3;
+        len=(18+R()*32)*s;wid=(1.8+R()*2.8)*s;ang=PI/2+(R()-.5)*.03;alpha=.44+R()*.28;
       }
-      len=min(len,rm*1.4);wid=min(wid,rm*.9);
+      len=min(len,rm*1.45);wid=min(wid,rm*.9);
       field.push(X,Y,len,wid,ang,kind,depth,rm,R(),alpha,top,bottom);
     }
   }
+  // Build a smoothly feathered 4-channel motion mask (R:leaf, G:grass, B:water, A:cloud)
+  // so the display shader displaces coherent masses without blocky seams or bleeding onto solids.
+  function buildFlow(M){
+    const {w,h,c}=M,N=w*h;
+    const out=new Uint8Array(N*4);
+    const a=new Float32Array(N),b=new Float32Array(N),safe=new Float32Array(N);
+    function boxBlur(src,dst,r){
+      const span=2*r+1;
+      for(let y=0;y<h;y++){
+        const row=y*w;let sum=0;
+        for(let k=-r;k<=r;k++)sum+=src[row+min(w-1,max(0,k))];
+        for(let x=0;x<w;x++){
+          dst[row+x]=sum/span;
+          sum+=src[row+min(w-1,x+r+1)]-src[row+max(0,x-r)];
+        }
+      }
+      for(let x=0;x<w;x++){
+        let sum=0;
+        for(let k=-r;k<=r;k++)sum+=dst[min(h-1,max(0,k))*w+x];
+        for(let y=0;y<h;y++){
+          src[y*w+x]=sum/span;
+          sum+=dst[min(h-1,y+r+1)*w+x]-dst[max(0,y-r)*w+x];
+        }
+      }
+    }
+    function erode(src,dst,passes){
+      for(let p=0;p<passes;p++){
+        for(let y=0;y<h;y++){
+          const row=y*w,ym=max(0,y-1)*w,yp=min(h-1,y+1)*w;
+          for(let x=0;x<w;x++){
+            const xm=max(0,x-1),xp=min(w-1,x+1);
+            dst[row+x]=min(src[row+x],src[row+xm],src[row+xp],src[ym+x],src[yp+x]);
+          }
+        }
+        src.set(dst);
+      }
+    }
+    for(let i=0;i<N;i++)safe[i]=(c[i]===6||c[i]===2||c[i]===5)?0:1;
+    erode(safe,b,2);boxBlur(safe,b,2);
+    for(let i=0;i<N;i++)a[i]=c[i]===3?1:0;
+    for(let p=0;p<2;p++){
+      for(let y=0;y<h;y++){
+        const row=y*w,ym=max(0,y-1)*w,yp=min(h-1,y+1)*w;
+        for(let x=0;x<w;x++){
+          const i=row+x;
+          if(c[i]<=1||c[i]===3){
+            const xm=max(0,x-1),xp=min(w-1,x+1);
+            b[i]=max(a[i],a[row+xm],a[row+xp],a[ym+x],a[yp+x]);
+          }else b[i]=0;
+        }
+      }
+      a.set(b);
+    }
+    boxBlur(a,b,2);
+    for(let i=0;i<N;i++)out[i*4]=Math.round(255*a[i]*safe[i]);
+    for(let i=0;i<N;i++)a[i]=c[i]===4?1:0;
+    erode(a,b,2);boxBlur(a,b,2);
+    for(let i=0;i<N;i++)out[i*4+1]=c[i]===4?Math.round(255*a[i]):0;
+    for(let i=0;i<N;i++)a[i]=c[i]===2?1:0;
+    erode(a,b,2);boxBlur(a,b,2);
+    for(let i=0;i<N;i++)out[i*4+2]=c[i]===2?Math.round(255*a[i]):0;
+    for(let i=0;i<N;i++)safe[i]=c[i]<=1?1:0;
+    erode(safe,b,2);boxBlur(safe,b,2);
+    for(let i=0;i<N;i++)a[i]=c[i]===1?1:0;
+    boxBlur(a,b,4);
+    for(let i=0;i<N;i++)out[i*4+3]=Math.round(255*a[i]*safe[i]);
+    return out;
+  }
+  M.flow=buildFlow(M);
   const sunAt=scene.sun&&!wet&&!misty?[scene.sun[0]*W,o.night?.55:o.weather==='dorado'?1:.8]:[0,0];
   return {scene,master,plan:{mask:M,paint:pack(strokes),retouch:{...pack(retouch),loop},live:{buf:liveBuf,n:ordered.length,glow:ordered.findIndex(glowing)},
-    field:{buf:new Float32Array(field),n:field.length/12},wind:windDir,sun:sunAt,liveFrom:passes.at(-3).start*pace}};
+    field:{buf:new Float32Array(field),n:field.length/12},wind:windDir,sun:sunAt,water:scene.waterline<.98?scene.waterline:scene.horizon,liveFrom:passes.at(-3).start*pace}};
 }
 function studio() {
   onmessage=({data})=>{
     const result=prepare(data,(w,h)=>new OffscreenCanvas(w,h));
     result.master=result.master.transferToImageBitmap();
-    const moving=[result.master,result.plan.mask.c.buffer];
+    const moving=[result.master,result.plan.mask.c.buffer,result.plan.mask.flow.buffer];
     for(const boat of result.scene.subjects.boats)moving.push(boat.pixels.data.buffer);
     for(const k of ['paint','retouch','live','field'])moving.push(result.plan[k].buf.buffer);
     postMessage(result,moving);
@@ -2118,7 +2224,17 @@ function easel(canvas) {
   if(!gl)return null;
   gl.clearColor(.925,.89,.81,1);gl.clear(gl.COLOR_BUFFER_BIT);
   const noise=`float h1(float n){return fract(sin(n*12.9898)*43758.5453);}
-float n1(float x){float i=floor(x),f=fract(x);return mix(h1(i),h1(i+1.),f*f*(3.-2.*f));}`;
+float n1(float x){float i=floor(x),f=fract(x);return mix(h1(i),h1(i+1.),f*f*(3.-2.*f));}
+float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float n2(vec2 p){
+  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);
+}
+float gustField(vec2 p,float t,float dir){
+  vec2 q=p-vec2(dir*t*.42,t*.04);
+  float raw=n2(q*1.15)*.65+n2(q*2.35-vec2(dir*t*.28,-t*.07))*.35;
+  return smoothstep(.28,.86,raw);
+}`;
   const strokeVS=`#version 300 es
 layout(location=0) in vec2 a_q;
 layout(location=1) in vec4 i_a;
@@ -2172,16 +2288,20 @@ layout(location=2) in vec4 l_b;
 layout(location=3) in vec4 l_c;
 layout(location=4) in vec4 l_d;
 uniform vec2 u_size;uniform float u_time,u_fade,u_night;uniform sampler2D u_master;
-out vec2 v_uv,v_dim,v_k;out vec4 v_col;flat out int bird;
+out vec2 v_uv,v_dim,v_k;out vec4 v_col;flat out int clipMask;
 void main(){
-  bird=(l_c.z==10.||l_c.z==13.)?1:0;
   float P=l_b.w,tau=fract(u_time/P+l_c.x),kind=floor(l_c.z+.5);
+  clipMask=(kind==10.||kind==13.)?1:kind==1.?2:(kind==0.||kind==12.)?3:0;
   vec2 o=l_a.xy,pos=o+l_a.zw*tau*P,at=pos;
   float ang=l_b.z,len=l_b.x,wid=l_b.y,alpha=l_c.y,rv=.3,fs=.6,env=-1.;
   if(kind==0.){rv=.22;fs=.5;}
   else if(kind==1.){rv=.35;fs=.62;}
   else if(kind==3.){rv=.25;fs=.7;}
-  else if(kind==4.){pos.x+=sin(u_time*.9+l_c.w*40.)*len*1.4;ang+=u_time*l_d.x;rv=.12;fs=.82;}
+  else if(kind==4.){
+    float sw=u_time*(.65+fract(l_c.w*5.1)*.4)+l_c.w*40.;
+    pos.x+=sin(sw)*len*1.8+sin(u_time*.28+o.y*.004)*len*2.2;
+    ang+=u_time*l_d.x*.7+cos(sw)*.35;rv=.12;fs=.82;
+  }
   else if(kind==6.){at=o;rv=.35;fs=.62;}
   else if(kind==7.){rv=.4;fs=.58;}
   else if(kind==9.){rv=.4;fs=.5;}
@@ -2202,23 +2322,37 @@ void main(){
     }else alpha*=.1+.9*pow(max(0.,sn),5.);
     at=o;rv=0.;env=1.;
   }else if(kind==16.){
-    float turn=sin(u_time*2.1+l_c.w*17.);
-    pos.x+=sin(u_time*1.3+l_c.w*40.)*len*2.6;
-    ang=l_b.z+u_time*l_d.x;wid*=.3+.7*abs(turn);
+    // Falling leaves swoop in a gliding pendulum arc, pausing and tilting at each turn.
+    float sw=u_time*(1.15+fract(l_c.w*7.3)*.55)+l_c.w*40.;
+    float swing=sin(sw);
+    pos.x+=swing*len*3.4+sin(u_time*.42+o.y*.005)*len*1.8;
+    pos.y-=abs(swing)*len*1.15;
+    ang=l_b.z+cos(sw)*.88+u_time*l_d.x*.32;
+    wid*=.28+.72*abs(cos(sw*1.35+l_c.w*9.));
     rv=0.;env=smoothstep(0.,.08,tau)*(1.-smoothstep(.82,1.,tau));
   }else if(kind==18.){
-    wid*=1.+tau*2.8;len*=1.+tau*1.7;
-    pos.x+=sin(u_time*.7+l_c.w*20.+tau*3.)*len*.4*tau;
-    ang=atan(l_a.w,l_a.z)+sin(u_time*.5+l_c.w*9.+tau*2.)*.4;
-    at=o;rv=.12;env=smoothstep(0.,.1,tau)*(1.-smoothstep(.3,1.,tau));
+    // Smoke rises buoyantly from the flue, then bends progressively into the breeze.
+    wid*=1.+tau*3.1;len*=1.+tau*1.85;
+    pos.x=o.x+l_a.z*P*(.25*tau+1.25*tau*tau)+sin(u_time*.62+l_c.w*20.+tau*4.2)*len*.34*tau;
+    pos.y=o.y+l_a.w*P*(tau-.22*tau*tau);
+    ang=atan(l_a.w*(1.-.44*tau),l_a.z*(.25+2.5*tau))+sin(u_time*.48+l_c.w*9.+tau*2.4)*.32;
+    at=o;rv=.12;env=smoothstep(0.,.1,tau)*(1.-smoothstep(.32,1.,tau));
   }else if(kind==19.){
-    float a=l_b.z+u_time*l_d.x;
+    // Windmill sails surge gently with passing gusts while always turning forward.
+    float phase=u_time+.52*sin(u_time*.31)+.2*sin(u_time*.73+1.4);
+    float a=l_b.z+phase*l_d.x;
     pos=o+vec2(cos(a)*l_a.z,sin(a)*l_a.w);ang=a+.11;at=o;rv=0.;env=1.;
   }else if(kind==13.){
+    // Soaring gulls wheel on thermals, banking into turns with occasional lazy beats.
     float th=u_time*l_d.x+l_c.x*6.2832;
-    pos=o+vec2(cos(th)*l_a.z,sin(th)*l_a.w);at=pos;
-    float fl=.1+.42*max(0.,sin(u_time*l_d.z+l_c.w*6.2832))*step(0.,sin(u_time*.45+l_c.w*9.));
-    ang=l_d.y>0.?-fl:3.14159+fl;
+    float breath=1.+.12*sin(th*2.+l_c.w*9.);
+    pos=o+vec2(cos(th)*l_a.z,sin(th)*l_a.w)*breath;at=pos;
+    float flapGate=smoothstep(.68,.84,sin(u_time*.36+l_c.w*13.));
+    float beat=sin(u_time*l_d.z+l_c.w*6.2832);
+    float fl=mix(.14,.08+.4*max(-.2,beat),flapGate);
+    float bank=cos(th)*.24*sign(l_d.x);
+    ang=(l_d.y>0.?-fl:3.14159+fl)+bank;
+    len*=.76+.24*abs(sin(th));
     pos+=vec2(cos(ang),sin(ang))*len*.46;
     rv=0.;env=1.;
   }else if(kind==14.){
@@ -2229,10 +2363,16 @@ void main(){
     ang=l_b.z+u_time*l_d.x;
     pos=o+vec2(cos(ang),sin(ang))*(len*.5+l_d.y);at=o;rv=.3;fs=.6;
   }else if(kind==10.){
-    float fl=.12+.45*sin(u_time*l_d.z+l_c.w*6.2832);
+    // Flock birds alternate crisp wingbeats with serene glides along gentle thermals.
+    float cyc=fract(u_time*.24+l_c.w*3.7);
+    float beating=smoothstep(0.,.09,cyc)*(1.-smoothstep(.54,.72,cyc));
+    float ph=u_time*l_d.z+l_c.w*6.2832;
+    float stroke=sin(ph)+.22*sin(2.*ph);
+    float fl=mix(.16,.08+.42*stroke,beating);
     ang=l_d.y>0.?-fl:3.14159+fl;
     pos+=vec2(cos(ang),sin(ang))*len*.46;
-    pos.y+=sin(u_time*.8+l_c.w*30.)*l_d.w;
+    pos.x+=sin(u_time*.45+l_c.w*19.)*len*.35;
+    pos.y+=sin(u_time*.38+l_c.w*17.)*l_d.w*1.3-beating*stroke*len*.12;
     rv=0.;env=smoothstep(0.,.03,tau)*(1.-smoothstep(.97,1.,tau));
   }
   if(env<0.)env=smoothstep(0.,.06,tau)*(1.-smoothstep(fs,1.,tau));
@@ -2264,14 +2404,17 @@ void main(){
 }`;
   const liveFS=`#version 300 es
 precision highp float;
-in vec2 v_uv,v_dim,v_k;in vec4 v_col;flat in int bird;
+in vec2 v_uv,v_dim,v_k;in vec4 v_col;flat in int clipMask;
 uniform sampler2D u_land;uniform vec2 u_size;
 out vec4 o;
 ${noise}
 void main(){
-  if(bird==1){
+  if(clipMask>0){
     vec2 uv=gl_FragCoord.xy/u_size;
-    if(texture(u_land,vec2(uv.x,1.-uv.y)).r>1.5/255.)discard;
+    float cls=texture(u_land,vec2(uv.x,1.-uv.y)).r*255.;
+    if(clipMask==1&&cls>1.5)discard;
+    if(clipMask==2&&abs(cls-5.)>.5)discard;
+    if(clipMask==3&&abs(cls-2.)>.5)discard;
   }
   float u=v_uv.x,v=v_uv.y,seed=v_k.x;
   float hairs=clamp(v_dim.y*.42,3.,28.),bv=(v*.5+.5)*hairs;
@@ -2289,63 +2432,75 @@ void main(){
   vec3 c=v_col.rgb*(1.+(streak-.5)*.1)+bead*.05;
   o=vec4(c,v_col.a*a);
 }`;
-  // The living painting: strokes that pick up the paint already on the canvas
-  // and move it. Water travels in waves, leaves stir in gusts, grass bends from
-  // the root, cloud turns over itself and falling water slides down.
+  // Coherent painterly motion accents synchronized with the 2D wind and water fields.
   const fieldVS=`#version 300 es
 layout(location=0) in vec2 a_q;
 layout(location=1) in vec4 f_a;
 layout(location=2) in vec4 f_b;
 layout(location=3) in vec4 f_c;
 uniform vec2 u_size,u_sun;uniform float u_time,u_fade,u_night,u_wind;
-out vec2 v_uv,v_dim,v_k;out vec4 v_col;out vec3 v_src;
+out vec2 v_uv,v_dim,v_k;out vec4 v_col;out vec3 v_src;flat out int fKind;
 ${noise}
 void main(){
   vec2 o=f_a.xy,pos=o,home=o;
   float len=f_a.z,wid=f_a.w,ang0=f_b.x,ang=ang0,kind=floor(f_b.y+.5),depth=f_b.z,room=f_b.w,seed=f_c.x,alpha=f_c.y;
+  fKind=int(kind);
   float t=u_time,sc=u_size.y/900.,gain=1.;
+  vec2 wp=vec2(o.x/u_size.y,o.y/u_size.y)*2.4;
   vec3 lift=vec3(0.);
   if(kind==0.){
-    float ph=34./(depth+.12)-t*1.15+sin(o.x/(150.*sc)+seed*2.)*.8+n1(o.x/(70.*sc)+t*.15)*1.6;
-    float ph2=o.x/(22.*sc*(.25+depth))+o.y/(8.*sc)-t*1.9;
-    float A=(.5+4.5*depth)*sc;
-    vec2 d=vec2(cos(ph)*.8+sin(ph2)*.3,sin(ph)*.4)*A;
-    d*=min(1.,room*.3/max(length(d),.001));
-    pos+=d;home=o-d*.6;
-    ang+=.09*cos(ph)+.04*sin(ph2);
-    float crest=pow(max(0.,sin(ph+.9)),4.);
-    len*=1.+.2*crest;
-    gain=1.+crest*.13*(1.-u_night*.4)-.05*pow(max(0.,-sin(ph+.9)),2.);
-    float col=abs(o.x-u_sun.x)/(u_size.x*(.035+depth*.15));
-    if(col<1.)lift=vec3(1.,.93,.75)*pow(max(0.,sin(ph2*1.7+ph*2.+seed*6.)),14.)*(1.-col)*u_sun.y*.7;
+    // Smooth unidirectional wave-crest strokes gliding across the water surface.
+    float P=3.6+seed*2.8,tau=fract(t/P+seed*5.3);
+    float run=min(room*.72,(9.+24.*depth)*sc);
+    vec2 d=vec2(u_wind*(tau-.5)*run,(.12+.22*depth)*(tau-.5)*run*.35);
+    pos+=d;home=o-d*.25;
+    float env=smoothstep(0.,.28,tau)*(1.-smoothstep(.62,1.,tau));
+    alpha*=env;
+    float crest=sin(tau*3.14159);
+    ang+=.035*u_wind*(tau-.5);
+    gain=1.+.11*crest*(1.-u_night*.45);
+    float col=abs(o.x-u_sun.x)/(u_size.x*(.04+depth*.16));
+    if(col<1.)lift=vec3(1.,.93,.76)*pow(crest,3.)*(1.-col)*u_sun.y*.42;
   }else if(kind==1.){
-    float gust=smoothstep(.35,.9,n1(o.x/(240.*sc)-t*.3*u_wind+o.y/(700.*sc))*.75+n1(t*.11+seed*.2)*.25);
-    float fl=sin(t*(2.2+seed*3.)+seed*61.),fl2=sin(t*(3.9+seed*2.)+seed*17.);
-    float A=min(1.,room/(6.*sc))*sc;
-    float sway=sin(t*1.65+o.x/(104.*sc)+o.y/(170.*sc));
-    vec2 d=vec2(u_wind*(.6+gust*4.5)+sway*2.5+fl*(.5+gust),fl2*(.55+gust)+sway)*A;
-    pos+=d*min(1.,room*.52/max(length(d),.001));
-    ang+=sway*.2+(fl*.2+u_wind*.28)*(.45+gust);
-    gain=1.+.16*gust*max(0.,fl2)+.03*fl;
+    // Coherent canopy light-catch strokes moving in lockstep with the bough gust field.
+    float g=gustField(wp,t,u_wind);
+    float boughPh=n2(wp*1.45)*6.2832;
+    float sway=sin(t*.88+boughPh)*(.28+.58*g)+.35*sin(t*1.65+boughPh*1.7)*g;
+    float lean=u_wind*(.55+4.4*g)+sway*1.85;
+    vec2 d=vec2(lean,.22*abs(lean)+.55*sin(t*1.1+boughPh)*(.25+.75*g))*sc;
+    d*=min(1.,room*.55/max(length(d),.001));
+    pos+=d;
+    ang+=u_wind*.18*g+sway*.09;
+    float sheen=n2(wp*5.5-vec2(u_wind*t*.85,t*.18));
+    alpha*=(.18+.82*g)*smoothstep(.25,.85,sheen);
+    gain=1.+.13*g*sheen*(1.-u_night*.55);
   }else if(kind==2.){
-    float gust=smoothstep(.3,.9,n1(o.x/(320.*sc)-t*.4*u_wind+o.y/(260.*sc)));
-    float fl=sin(t*(1.6+seed*1.4)+o.x/(40.*sc)+seed*20.);
+    // Root-anchored meadow grass blades bowing together under sweeping 2D wind waves.
+    vec2 gp=vec2(o.x/u_size.y*2.2,o.y/u_size.y*2.8);
+    float g=gustField(gp,t*1.1,u_wind);
+    float wave=sin(o.x/u_size.y*7.2-u_wind*t*1.85+n2(gp*1.3)*3.1);
     vec2 root=o-vec2(cos(ang0),sin(ang0))*len*.5;
-    ang+=u_wind*(.05+.38*gust)*(.5+depth*.8)+fl*.06;
+    float bend=u_wind*(.06+.44*g+.09*wave*(.35+.65*g))*(.4+depth*.75);
+    ang+=bend;
     pos=root+vec2(cos(ang),sin(ang))*len*.5;
-    gain=1.+.18*gust;
+    alpha*=.38+.62*g;
+    gain=1.+.14*g*(1.-u_night*.6);
   }else if(kind==3.){
-    float a=t*(.08+seed*.07)+seed*40.;
-    vec2 d=vec2(sin(a)*.9+sin(t*.04+o.y/(80.*sc))*.6*u_wind,cos(a*1.3)*.4)*wid;
-    pos+=d*min(1.,room*.45/max(length(d),.001));
-    ang+=sin(a*.7)*.12;
-    gain=1.+.04*sin(a*1.7);
+    // Serene drifting cloud wisps moving steadily with the wind, never churning in place.
+    float P=22.+seed*14.,tau=fract(t/P+seed*4.7);
+    float run=min(room*1.25,(24.+26.*seed)*sc);
+    vec2 d=vec2(u_wind*(tau-.5)*run,sin(tau*3.14159)*wid*.12);
+    pos+=d;
+    alpha*=sin(tau*3.14159);
+    gain=1.+.04*sin(tau*3.14159);
   }else{
-    float D=(26.+seed*44.)*sc,P=D/((70.+seed*110.)*sc),tau=fract(t/P+seed*7.3);
-    home=vec2(o.x,o.y-D*.5);pos=home+vec2(0.,tau*D);
-    alpha*=smoothstep(0.,.25,tau)*(1.-smoothstep(.65,1.,tau));
+    // Waterfall streaks accelerating gently under gravity.
+    float D=(32.+seed*46.)*sc,P=D/((78.+seed*115.)*sc),tau=fract(t/P+seed*7.3);
+    float fall=tau*.55+tau*tau*.45;
+    home=vec2(o.x,o.y-D*.48);pos=home+vec2(0.,fall*D);
+    alpha*=smoothstep(0.,.22,tau)*(1.-smoothstep(.68,1.,tau));
     alpha*=smoothstep(f_c.z,f_c.z+len*.5,pos.y-len*.4)*(1.-smoothstep(f_c.w-len*.5,f_c.w,pos.y+len*.4));
-    gain=1.04+.08*seed;lift=vec3(.03);
+    gain=1.04+.08*seed;lift=vec3(.035);
   }
   float u=mix(-1.1,1.12,a_q.x*.5+.5),v=a_q.y*1.28;
   vec2 dir=vec2(cos(ang),sin(ang)),nor=vec2(-dir.y,dir.x),d0=vec2(cos(ang0),sin(ang0)),n0=vec2(-d0.y,d0.x);
@@ -2357,11 +2512,17 @@ void main(){
 }`;
   const fieldFS=`#version 300 es
 precision highp float;
-in vec2 v_uv,v_dim,v_k;in vec4 v_col;in vec3 v_src;
-uniform sampler2D u_canvas;uniform vec2 u_size;
+in vec2 v_uv,v_dim,v_k;in vec4 v_col;in vec3 v_src;flat in int fKind;
+uniform sampler2D u_canvas,u_land;uniform vec2 u_size;
 out vec4 o;
 ${noise}
 void main(){
+  vec2 fuv=gl_FragCoord.xy/u_size;
+  float cls=texture(u_land,vec2(fuv.x,1.-fuv.y)).r*255.;
+  if(fKind==4&&abs(cls-5.)>.5)discard;
+  if(fKind==0&&abs(cls-2.)>.5)discard;
+  if(fKind==2&&abs(cls-4.)>.5)discard;
+  if(fKind==3&&cls>1.5)discard;
   float u=v_uv.x,v=v_uv.y,seed=v_k.x;
   float hairs=clamp(v_dim.y*.42,3.,28.),bv=(v*.5+.5)*hairs;
   float hair=h1(floor(bv)+seed*1.37),streak=n1(bv*1.6+seed*3.1);
@@ -2395,16 +2556,100 @@ void main(){
 }`;
   const blitFS=`#version 300 es
 precision highp float;
-in vec2 v_uv;uniform sampler2D u_tex,u_land;uniform float u_time,u_fade;out vec4 o;
+in vec2 v_uv;
+uniform sampler2D u_tex,u_land,u_flow;
+uniform vec2 u_sun;
+uniform float u_time,u_fade,u_wind,u_water,u_night;
+out vec4 o;
+${noise}
 void main(){
   vec2 uv=v_uv,q=vec2(uv.x,1.-uv.y);
-  if(u_fade>0. && abs(texture(u_land,q).r*255.-3.)<.5){
-    float gust=sin(u_time*1.32+q.x*11.+q.y*4.)+.4*sin(u_time*2.45-q.y*17.+q.x*23.);
-    vec2 shift=vec2(2.8*gust,.8*sin(u_time*1.8+q.x*15.))*u_fade/900.;
-    shift.x*=float(textureSize(u_tex,0).y)/float(textureSize(u_tex,0).x);
-    if(abs(texture(u_land,q+shift).r*255.-3.)<.5)uv+=vec2(shift.x,-shift.y);
+  if(u_fade<=0.){o=vec4(texture(u_tex,uv).rgb,1.);return;}
+  vec2 sz=vec2(textureSize(u_tex,0));
+  float aspect=sz.x/sz.y;
+  vec2 pxToUV=vec2(1./(900.*aspect),1./900.);
+  vec4 flow=texture(u_flow,q);
+  float cls0=texture(u_land,q).r*255.;
+  float t=u_time;
+  vec2 shift=vec2(0.);
+  vec3 tintAdd=vec3(0.);
+  float tintMul=1.;
+  // Coherent 2D bough sway for trees & canopy silhouettes (anchored at solids).
+  if(flow.r>.005){
+    vec2 wp=vec2(q.x*aspect,q.y)*2.4;
+    float g=gustField(wp,t,u_wind);
+    float boughPh=n2(wp*1.45)*6.2832;
+    float sway=sin(t*.88+boughPh)*(.28+.58*g)+.35*sin(t*1.65+boughPh*1.7)*g;
+    float lean=u_wind*(.55+4.4*g)+sway*1.85;
+    float eddy=(n2(wp*4.2-vec2(u_wind*t*.72,t*.12))-.5)*(.55+1.8*g);
+    vec2 s=vec2(lean+eddy,.22*abs(lean)+.55*sin(t*1.1+boughPh)*(.25+.75*g))*flow.r*u_fade*pxToUV;
+    vec2 qs=clamp(q-s,0.,1.);
+    if(texture(u_land,qs).r*255.<5.5){
+      shift+=s;
+      tintMul+=flow.r*g*(n2(wp*6.5-vec2(u_wind*t*.95,t*.18))-.44)*.085*(1.-.6*u_night)*u_fade;
+    }
   }
-  o=vec4(texture(u_tex,uv).rgb,1.);
+  // Sweeping Monet/Miyazaki wind waves across grass meadows.
+  if(flow.g>.005){
+    float gDepth=clamp((q.y-.34)/.66,0.,1.);
+    vec2 gp=vec2(q.x*aspect*2.2,q.y*2.8);
+    float gg=gustField(gp,t*1.1,u_wind);
+    float wave=sin(q.x*aspect*7.2-u_wind*t*1.85+n2(gp*1.3)*3.1);
+    float bend=u_wind*(.45+4.6*gg+1.1*wave*(.35+.65*gg))*(.25+.75*gDepth);
+    vec2 s=vec2(bend,.26*abs(bend))*flow.g*u_fade*pxToUV;
+    vec2 qs=clamp(q-s,0.,1.);
+    if(abs(texture(u_land,qs).r*255.-4.)<.5){
+      shift+=s;
+      tintAdd+=vec3(.048,.044,.022)*flow.g*gg*(.35+.65*gDepth)*(1.-.75*u_night)*u_fade;
+    }
+  }
+  // Perspective-foreshortened traveling water swells & reflection shimmer.
+  if(flow.b>.005){
+    float wDepth=clamp((q.y-u_water)/max(.08,1.-u_water),0.,1.);
+    float wy=1./(.14+wDepth);
+    float wx=q.x*aspect/(.38+wDepth*.85);
+    float env=n2(vec2(wx*1.4-u_wind*t*.22,wy*.35-t*.14));
+    float p1=wx*4.4+wy*2.35-t*1.35*u_wind+env*3.2;
+    float p2=wx*7.8-wy*3.1+t*.95+n2(vec2(wx*2.1,wy*.5+t*.18))*2.6;
+    float ripX=(cos(p1)*.72+cos(p2)*.38)*(1.1+4.6*wDepth);
+    float ripY=(sin(p1)*.34+sin(p2)*.18)*(.45+1.65*wDepth);
+    vec2 s=vec2(ripX,ripY)*flow.b*u_fade*pxToUV;
+    vec2 qs=clamp(q-s,0.,1.);
+    if(abs(texture(u_land,qs).r*255.-2.)<.5){
+      shift+=s;
+      float slope=sin(p1)*.65+sin(p2)*.35;
+      tintMul+=flow.b*slope*.038*(1.-.4*u_night)*u_fade;
+      float sunCol=abs(q.x-u_sun.x/sz.x)/(.04+wDepth*.16);
+      if(sunCol<1.&&u_sun.y>0.){
+        tintAdd+=vec3(1.,.93,.76)*pow(max(0.,slope),5.)*(1.-sunCol)*flow.b*u_sun.y*.22*u_fade;
+      }
+    }
+  }
+  vec2 suv=clamp(uv+vec2(-shift.x,shift.y),0.,1.);
+  vec3 col=texture(u_tex,suv).rgb;
+  // Continuous 2-phase flow advection for drifting clouds (never reverses).
+  if(flow.a>.01&&cls0<1.5){
+    float cp0=fract(t*.038),cp1=fract(cp0+.5),cw=abs(2.*cp0-1.);
+    vec2 cf=vec2(u_wind*24.,-2.*sin(q.x*4.))*flow.a*u_fade*pxToUV;
+    vec2 q0=clamp(q-cf*cp0,0.,1.),q1=clamp(q-cf*cp1,0.,1.);
+    if(texture(u_land,q0).r*255.<1.5&&texture(u_land,q1).r*255.<1.5){
+      vec3 c0=texture(u_tex,clamp(uv+vec2(-cf.x*cp0,cf.y*cp0),0.,1.)).rgb;
+      vec3 c1=texture(u_tex,clamp(uv+vec2(-cf.x*cp1,cf.y*cp1),0.,1.)).rgb;
+      col=mix(col,mix(c0,c1,cw),flow.a*u_fade*.82);
+    }
+  }
+  // Continuous 2-phase downward flow for waterfall curtains.
+  if(abs(cls0-5.)<.5){
+    float fp0=fract(t*.52+n2(vec2(q.x*aspect*11.,0.))*.38),fp1=fract(fp0+.5),fw=abs(2.*fp0-1.);
+    vec2 ff=vec2(0.,30.)*u_fade*pxToUV;
+    vec2 q0=clamp(q-ff*fp0,0.,1.),q1=clamp(q-ff*fp1,0.,1.);
+    if(abs(texture(u_land,q0).r*255.-5.)<.5&&abs(texture(u_land,q1).r*255.-5.)<.5){
+      vec3 f0=texture(u_tex,clamp(uv+vec2(0.,ff.y*fp0),0.,1.)).rgb;
+      vec3 f1=texture(u_tex,clamp(uv+vec2(0.,ff.y*fp1),0.,1.)).rgb;
+      col=mix(col,mix(f0,f1,fw),u_fade*.72);
+    }
+  }
+  o=vec4(clamp(col*tintMul+tintAdd,0.,1.),1.);
 }`;
   function build(vs,fs){
     const p=gl.createProgram(),names={};
@@ -2437,7 +2682,7 @@ void main(){
   const sets={paint:vao(strip,48,strokeAttribs),retouch:vao(strip,48,strokeAttribs),
     live:vao(quad,64,[[4,gl.FLOAT,false,0],[4,gl.FLOAT,false,16],[4,gl.FLOAT,false,32],[4,gl.FLOAT,false,48]]),
     field:vao(quad,48,[[4,gl.FLOAT,false,0],[4,gl.FLOAT,false,16],[4,gl.FLOAT,false,32]])};
-  let glowAt=-1,wind=1,sun=[0,0];
+  let glowAt=-1,wind=1,sun=[0,0],waterline=.5;
   function point(set,start){
     gl.bindVertexArray(set.v);gl.bindBuffer(gl.ARRAY_BUFFER,set.b);
     set.attribs.forEach(([n,type,norm,off],i)=>gl.vertexAttribPointer(i+1,n,type,norm,set.stride,start*set.stride+off));
@@ -2451,17 +2696,19 @@ void main(){
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
     return t;
   }
-  const master=texture(),canvasTex=texture(),land=texture(),fbo=gl.createFramebuffer();
+  const master=texture(),canvasTex=texture(),land=texture(),flowTex=texture(),fbo=gl.createFramebuffer();
   let W=0,H=0;
   const blend=on=>{
     if(!on)return gl.disable(gl.BLEND);
     gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   };
-  function blit(tex,flip,time,fade){
+  function blit(tex,flip,time,fade,night=0){
     gl.useProgram(blitP.p);gl.bindVertexArray(empty);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);
-    gl.uniform1i(blitP.u('u_land'),1);
+    gl.uniform1i(blitP.u('u_land'),1);gl.uniform1i(blitP.u('u_flow'),2);
     gl.uniform1f(blitP.u('u_time'),time);gl.uniform1f(blitP.u('u_fade'),fade);
+    gl.uniform1f(blitP.u('u_wind'),wind);gl.uniform1f(blitP.u('u_water'),waterline);
+    gl.uniform2f(blitP.u('u_sun'),sun[0],sun[1]);gl.uniform1f(blitP.u('u_night'),night);
     gl.uniform1i(blitP.u('u_tex'),0);gl.uniform1f(blitP.u('u_flip'),flip?1:0);
     gl.drawArrays(gl.TRIANGLES,0,3);
   }
@@ -2484,19 +2731,21 @@ void main(){
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,image);
     },
     load(plan){
-      const {w,h,c}=plan.mask;
+      const {w,h,c,flow}=plan.mask;
       gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,land);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
       gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,w,h,0,gl.RED,gl.UNSIGNED_BYTE,c);
+      gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,flowTex);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,flow);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.activeTexture(gl.TEXTURE0);
       for(const k of ['paint','retouch','live','field']){
         gl.bindBuffer(gl.ARRAY_BUFFER,sets[k].b);
         gl.bufferData(gl.ARRAY_BUFFER,plan[k].buf,gl.STATIC_DRAW);
         sets[k].n=plan[k].n;
       }
-      glowAt=plan.live.glow<0?plan.live.n:plan.live.glow;wind=plan.wind;sun=plan.sun;
+      glowAt=plan.live.glow<0?plan.live.n:plan.live.glow;wind=plan.wind;sun=plan.sun;waterline=plan.water;
     },
     // Lay fresh primer over whatever was on the canvas.
     prime(a){
@@ -2516,13 +2765,13 @@ void main(){
     },
     present(time,fade,night){
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);
-      blend(false);blit(canvasTex,false,time,fade);
+      blend(false);blit(canvasTex,false,time,fade,night);
       if(fade<=0)return;
       blend(true);
       if(sets.field.n){
         gl.useProgram(fieldP.p);
         gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,canvasTex);
-        gl.uniform1i(fieldP.u('u_canvas'),0);gl.uniform2f(fieldP.u('u_size'),W,H);gl.uniform2f(fieldP.u('u_sun'),sun[0],sun[1]);
+        gl.uniform1i(fieldP.u('u_canvas'),0);gl.uniform1i(fieldP.u('u_land'),1);gl.uniform2f(fieldP.u('u_size'),W,H);gl.uniform2f(fieldP.u('u_sun'),sun[0],sun[1]);
         gl.uniform1f(fieldP.u('u_time'),time);gl.uniform1f(fieldP.u('u_fade'),fade);gl.uniform1f(fieldP.u('u_night'),night);gl.uniform1f(fieldP.u('u_wind'),wind);
         point(sets.field,0);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,sets.field.n);
@@ -2561,8 +2810,17 @@ function flatEasel(canvas){
   let W=0,H=0,image=null,look=null,field=[],live=[],wind=1,sun=[0,0];
   const {sin,cos,abs,min,max,floor,pow,atan2,PI}=Math;
   const fract=x=>x-floor(x),h1=n=>fract(sin(n*12.9898)*43758.5453);
-  const n1=x=>{const i=floor(x),f=x-i;return h1(i)+(h1(i+1)-h1(i))*f*f*(3-2*f)};
+  const h2=(ix,iy)=>fract(sin(ix*127.1+iy*311.7)*43758.5453);
+  const n2=(x,y)=>{
+    const ix=floor(x),iy=floor(y),fx=x-ix,fy=y-iy,ux=fx*fx*(3-2*fx),uy=fy*fy*(3-2*fy);
+    const a=h2(ix,iy),b=h2(ix+1,iy),c=h2(ix,iy+1),d=h2(ix+1,iy+1);
+    return a+(b-a)*ux+(c-a+(a-b-c+d)*ux)*uy;
+  };
   const step=(e0,e1,x)=>{const t=min(1,max(0,(x-e0)/(e1-e0)));return t*t*(3-2*t)};
+  const gustAt=(x,y,t)=>{
+    const qx=(x/H)*2.4-wind*t*.42,qy=(y/H)*2.4-t*.04;
+    return step(.28,.86,n2(qx*1.15,qy*1.15)*.65+n2(qx*2.35-wind*t*.28,qy*2.35+t*.07)*.35);
+  };
   function dab(c,x,y,l,r,ang){
     const co=cos(ang),s=sin(ang),dx=l*co,dy=l*s,bx=-r*s,by=r*co;
     c.moveTo(x-dx-bx,y-dy-by);
@@ -2592,28 +2850,34 @@ function flatEasel(canvas){
     for(const f of field){
       let [x,y,len,wid,ang,kind,depth,room,seed,alpha,top,bottom,col]=f,gain=1,add=0;
       if(kind===0){
-        const ph=34/(depth+.12)-t*1.15+sin(x/(150*sc)+seed*2)*.8,A=(.5+4.5*depth)*sc;
-        x+=cos(ph)*.8*A;y+=sin(ph)*.4*A;ang+=.09*cos(ph);
-        gain=1+pow(max(0,sin(ph+.9)),4)*.13;
-        const colw=abs(f[0]-sun[0])/(W*(.035+depth*.15));
-        if(colw<1)add=pow(max(0,sin(f[0]*.05+t*2+seed*6)),14)*(1-colw)*sun[1]*.7;
+        const P=3.6+seed*2.8,tau=fract(t/P+seed*5.3),run=min(room*.72,(9+24*depth)*sc);
+        x+=wind*(tau-.5)*run;y+=(.12+.22*depth)*(tau-.5)*run*.35;
+        alpha*=step(0,.28,tau)*(1-step(.62,1,tau));
+        const crest=sin(tau*PI);ang+=.035*wind*(tau-.5);gain=1+.11*crest;
+        const colw=abs(f[0]-sun[0])/(W*(.04+depth*.16));
+        if(colw<1)add=pow(crest,3)*(1-colw)*sun[1]*.42;
       }else if(kind===1){
-        const gust=step(.35,.9,n1(x/(240*sc)-t*.3*wind+y/(700*sc))),fl=sin(t*(2.2+seed*3)+seed*61),A=min(1,room/(6*sc))*sc;
-        const sway=sin(t*1.65+x/(104*sc)+y/(170*sc));
-        x+=(wind*(.6+gust*4.5)+sway*2.5+fl*(.5+gust))*A;
-        y+=(sin(t*(3.9+seed*2)+seed*17)*(.55+gust)+sway)*A;
-        ang+=sway*.2+(fl*.2+wind*.28)*(.45+gust);gain=1+.15*gust;
+        const gx=gustAt(x,y,t),boughPh=n2(x/H*2.4*1.45,y/H*2.4*1.45)*6.2832;
+        const sway=sin(t*.88+boughPh)*(.28+.58*gx)+.35*sin(t*1.65+boughPh*1.7)*gx;
+        const lean=wind*(.55+4.4*gx)+sway*1.85;
+        let dx=lean*sc,dy=(.22*abs(lean)+.55*sin(t*1.1+boughPh)*(.25+.75*gx))*sc;
+        const k=min(1,room*.55/max(Math.hypot(dx,dy),.001));
+        x+=dx*k;y+=dy*k;ang+=wind*.18*gx+sway*.09;
+        alpha*=.18+.82*gx;gain=1+.12*gx;
       }else if(kind===2){
-        const gust=step(.3,.9,n1(x/(320*sc)-t*.4*wind+y/(260*sc))),rx=x-cos(ang)*len*.5,ry=y-sin(ang)*len*.5;
-        ang+=wind*(.05+.38*gust)*(.5+depth*.8)+sin(t*(1.6+seed*1.4)+seed*20)*.06;
-        x=rx+cos(ang)*len*.5;y=ry+sin(ang)*len*.5;gain=1+.18*gust;
+        const gx=gustAt(x,y,t*1.1),rx=x-cos(ang)*len*.5,ry=y-sin(ang)*len*.5;
+        const wave=sin(x/H*7.2-wind*t*1.85+n2(x/H*2.8,y/H*3.6)*3.1);
+        ang+=wind*(.06+.44*gx+.09*wave*(.35+.65*gx))*(.4+depth*.75);
+        x=rx+cos(ang)*len*.5;y=ry+sin(ang)*len*.5;alpha*=.38+.62*gx;gain=1+.14*gx;
       }else if(kind===3){
-        const q=t*(.08+seed*.07)+seed*40;x+=sin(q)*.9*wid;y+=cos(q*1.3)*.4*wid;ang+=sin(q*.7)*.12;
+        const P=22+seed*14,tau=fract(t/P+seed*4.7),run=min(room*1.25,(24+26*seed)*sc);
+        x+=wind*(tau-.5)*run;y+=sin(tau*PI)*wid*.12;alpha*=sin(tau*PI);
       }else{
-        const D=(26+seed*44)*sc,P=D/((70+seed*110)*sc),tau=fract(t/P+seed*7.3);
-        y=y-D*.5+tau*D;alpha*=step(0,.25,tau)*(1-step(.65,1,tau));
+        const D=(32+seed*46)*sc,P=D/((78+seed*115)*sc),tau=fract(t/P+seed*7.3);
+        y=y-D*.48+(tau*.55+tau*tau*.45)*D;alpha*=step(0,.22,tau)*(1-step(.68,1,tau));
         if(y-len*.4<top||y+len*.4>bottom)continue;
-        add=.05;
+        if(land&&land.c[min(land.h-1,max(0,floor(y*land.h/H)))*land.w+min(land.w-1,max(0,floor(x*land.w/W)))]!==5)continue;
+        add=.04;
       }
       draw(g,x,y,len,wid,ang,col.map(v=>v*gain+add),alpha*fade*.75);
     }
@@ -2624,7 +2888,7 @@ function flatEasel(canvas){
       let [x,y,vx,vy,len,wid,ang,P,ph,alpha,kind,seed,d0,d1,d2,d3]=L.v;
       const tau=fract(t/P+ph);let px=x+vx*tau*P,py=y+vy*tau*P,ax=px,ay=py;
       let env=step(0,.06,tau)*(1-step(.6,1,tau)),col;
-      if(kind===4){px+=sin(t*.9+seed*40)*len*1.4;ang+=t*d0}
+      if(kind===4){const sw=t*(.65+fract(seed*5.1)*.4)+seed*40;px+=sin(sw)*len*1.8+sin(t*.28+y*.004)*len*2.2;ang+=t*d0*.7+cos(sw)*.35}
       else if(kind===6){ax=x;ay=y}
       else if(kind===12){const k=min(1,tau/(d2||1));len*=.25+1.4*k;py+=d1*len*.1;env=step(0,.1,k)*(1-step(.45,1,k))*(tau<=(d2||1)?1:0)}
       else if(kind===8||kind===11){
@@ -2633,22 +2897,42 @@ function flatEasel(canvas){
         else alpha*=.1+.9*pow(max(0,sn),5);
         ax=x;ay=y;env=1;
       }else if(kind===13){
-        const th=t*d0+ph*6.2832;px=x+cos(th)*vx;py=y+sin(th)*vy;ax=px;ay=py;
-        const fl=.1+.42*max(0,sin(t*d2+seed*6.2832))*(sin(t*.45+seed*9)>0?1:0);
-        ang=d1>0?-fl:PI+fl;px+=cos(ang)*len*.46;py+=sin(ang)*len*.46;env=1;
+        const th=t*d0+ph*6.2832,br=1+.12*sin(th*2+seed*9);px=x+cos(th)*vx*br;py=y+sin(th)*vy*br;ax=px;ay=py;
+        const gate=step(.68,.84,sin(t*.36+seed*13)),beat=sin(t*d2+seed*6.2832);
+        const fl=.14*(1-gate)+(.08+.4*max(-.2,beat))*gate,bank=cos(th)*.24*(d0<0?-1:1);
+        ang=(d1>0?-fl:PI+fl)+bank;len*=.76+.24*abs(sin(th));
+        px+=cos(ang)*len*.46;py+=sin(ang)*len*.46;env=1;
       }else if(kind===14){
         ang=L.v[6]+sin(t*d0-x*.006+seed*.8)*d2;px=x+cos(ang)*len*.5;py=y+sin(ang)*len*.5;ax=x;ay=y-len*.5;env=step(0,.06,tau)*(1-step(.75,1,tau));
       }else if(kind===15){ang=L.v[6]+t*d0;px=x+cos(ang)*(len*.5+d1);py=y+sin(ang)*(len*.5+d1);ax=x;ay=y}
       else if(kind===10){
-        const fl=.12+.45*sin(t*d2+seed*6.2832);ang=d1>0?-fl:PI+fl;
-        px+=cos(ang)*len*.46;py+=sin(ang)*len*.46+sin(t*.8+seed*30)*d3;env=step(0,.03,tau)*(1-step(.97,1,tau));
-      }else if(kind===16){px+=sin(t*1.3+seed*40)*len*2.6;ang+=t*d0;wid*=.3+.7*abs(sin(t*2.1+seed*17));env=step(0,.08,tau)*(1-step(.82,1,tau))}
-      else if(kind===18){wid*=1+tau*2.8;len*=1+tau*1.7;px+=sin(t*.7+seed*20+tau*3)*len*.4*tau;ang=atan2(vy,vx)+sin(t*.5+seed*9)*.4;ax=x;ay=y;env=step(0,.1,tau)*(1-step(.3,1,tau))}
-      else if(kind===19){const q=ang+t*d0;px=x+cos(q)*vx;py=y+sin(q)*vy;ang=q+.11;env=1}
+        const cyc=fract(t*.24+seed*3.7),beating=step(0,.09,cyc)*(1-step(.54,.72,cyc));
+        const bp=t*d2+seed*6.2832,stroke=sin(bp)+.22*sin(2*bp);
+        const fl=.16*(1-beating)+(.08+.42*stroke)*beating;
+        ang=d1>0?-fl:PI+fl;
+        px+=cos(ang)*len*.46+sin(t*.45+seed*19)*len*.35;
+        py+=sin(ang)*len*.46+sin(t*.38+seed*17)*d3*1.3-beating*stroke*len*.12;
+        env=step(0,.03,tau)*(1-step(.97,1,tau));
+      }else if(kind===16){
+        const sw=t*(1.15+fract(seed*7.3)*.55)+seed*40,swing=sin(sw);
+        px+=swing*len*3.4+sin(t*.42+y*.005)*len*1.8;py-=abs(swing)*len*1.15;
+        ang+=cos(sw)*.88+t*d0*.32;wid*=.28+.72*abs(cos(sw*1.35+seed*9));
+        env=step(0,.08,tau)*(1-step(.82,1,tau));
+      }else if(kind===18){
+        wid*=1+tau*3.1;len*=1+tau*1.85;
+        px=x+vx*P*(.25*tau+1.25*tau*tau)+sin(t*.62+seed*20+tau*4.2)*len*.34*tau;
+        py=y+vy*P*(tau-.22*tau*tau);
+        ang=atan2(vy*(1-.44*tau),vx*(.25+2.5*tau))+sin(t*.48+seed*9+tau*2.4)*.32;
+        ax=x;ay=y;env=step(0,.1,tau)*(1-step(.32,1,tau));
+      }else if(kind===19){
+        const q=ang+(t+.52*sin(t*.31)+.2*sin(t*.73+1.4))*d0;px=x+cos(q)*vx;py=y+sin(q)*vy;ang=q+.11;env=1;
+      }
       if(kind===10||kind===13){
         const dx=cos(ang)*len*.5,dy=sin(ang)*len*.5;
-        const sky=(x,y)=>land.c[floor(y*land.h/H)*land.w+floor(x*land.w/W)]<=1;
+        const sky=(x,y)=>land.c[min(land.h-1,max(0,floor(y*land.h/H)))*land.w+min(land.w-1,max(0,floor(x*land.w/W)))]<=1;
         if(!sky(px,py)||!sky(px-dx,py-dy)||!sky(px+dx,py+dy))continue;
+      }else if(kind===1){
+        if(land.c[min(land.h-1,max(0,floor(py*land.h/H)))*land.w+min(land.w-1,max(0,floor(px*land.w/W)))]!==5)continue;
       }
       const b=base(ax,ay);
       if(kind===0)col=b.map(v=>v+.2);
@@ -2745,7 +3029,8 @@ const subjects=$('#subjects'),brush=subjects.getContext('2d');
 let afloat;
 function loadSubjects(data,mask){
   afloat=null;
-  if(!data.boats.length&&!data.willow){
+  const any=data.boats.length||data.willows?.length||data.fronds?.length||data.flora?.length||data.koi;
+  if(!any){
     subjects.width=subjects.height=1;
     return;
   }
@@ -2758,19 +3043,57 @@ function loadSubjects(data,mask){
     b.tile.getContext('2d').putImageData(pixels,0,0);
     delete b.pixels;
   }
-  // Clip swimming fish to open water. Run-length paths keep the cost of
-  // masking all the gaps between lily pads out of the animation loop.
-  if(data.koi){
-    data.pool=new Path2D();
+  // Build a fast run-length water clip path whenever koi or boats are present so
+  // fish, wakes and reflections can never spill onto cliffs, islands, rocks or banks.
+  const buildWaterClip=()=>{
+    const p=new Path2D();
     for(let j=0;j<mask.h;j++){
       let start=-1;
       for(let i=0;i<=mask.w;i++){
         if(i<mask.w&&mask.c[j*mask.w+i]===2){
           if(start<0)start=i;
         }else if(start>=0){
-          data.pool.rect(start*data.W/mask.w,j*900/mask.h,(i-start)*data.W/mask.w,900/mask.h+.01);
+          p.rect(start*data.W/mask.w,j*900/mask.h,(i-start)*data.W/mask.w,900/mask.h+.01);
           start=-1;
         }
+      }
+    }
+    return p;
+  };
+  if(data.koi||data.boats.length)data.waterClip=buildWaterClip();
+  if(data.koi)data.pool=data.waterClip;
+  // Clamp every boat's lane strictly to contiguous open water in mask.c so no vessel
+  // can ever sail into a cliff, island, shoreline or hill on any aspect ratio or seed.
+  if(data.boats.length){
+    const isWater=(px,py)=>{
+      const ix=Math.min(mask.w-1,Math.max(0,Math.floor(px*mask.w/data.W)));
+      const iy=Math.min(mask.h-1,Math.max(0,Math.floor(py*mask.h/900)));
+      return mask.c[iy*mask.w+ix]===2;
+    };
+    const stepX=data.W/mask.w;
+    for(const b of data.boats){
+      // Nudge slightly onto water if a moored hull sits right on a shoreline cell.
+      if(!isWater(b.x,b.y)){
+        for(let d=2;d<=24;d+=2){if(isWater(b.x,b.y-d)){b.y-=d;break}}
+      }
+      if(b.mode==='moored')continue;
+      let lo=b.x,hi=b.x;
+      while(lo>0&&isWater(lo-stepX,b.y)&&isWater(lo-stepX,b.y+Math.min(10,b.l*.15)))lo-=stepX;
+      while(hi<data.W&&isWater(hi+stepX,b.y)&&isWater(hi+stepX,b.y+Math.min(10,b.l*.15)))hi+=stepX;
+      const openLeft=lo<=stepX*2,openRight=hi>=data.W-stepX*2;
+      if(b.mode==='sail'&&openLeft&&openRight)continue;
+      // Bounded water channel (e.g. Costa headland or Pueblo islands): tack strictly inside open water.
+      b.mode='tack';
+      const pad=b.l*.65+8*data.u;
+      const safeMin=openLeft?b.l*.5:lo+pad;
+      const safeMax=openRight?data.W-b.l*.5:hi-pad;
+      if(safeMax-safeMin<b.l*.55){
+        b.mode='moored';b.travel=Math.min(b.travel,2.5*data.u);
+      }else{
+        const halfSpan=(safeMax-safeMin)*.5;
+        const maxTravel=Math.min(b.travel||halfSpan,halfSpan);
+        const cx=Math.min(safeMax-maxTravel,Math.max(safeMin+maxTravel,b.x));
+        b.x=cx;b.travel=maxTravel;
       }
     }
   }
@@ -2778,107 +3101,309 @@ function loadSubjects(data,mask){
 }
 function drawSubjects(art){
   if(!afloat)return;
-  const {boats,W,u,foam,orange,red,shadow,glint,opacity,pool}=afloat;
-  const {sin,cos,abs,min,max}=Math,g=brush,k=subjects.height/900;
+  const {boats,willows,fronds,flora,willow,W,u,foam,orange,red,gold,shadow,glint,opacity,pool,waterClip}=afloat;
+  const {sin,cos,atan2,abs,min,max,PI,floor,hypot}=Math,g=brush,k=subjects.height/900;
   g.clearRect(0,0,W,900);
   const fade=opacity*min(1,max(0,(art.clock-art.plan.liveFrom+1.8)/2.6));
   if(!fade)return;
   const time=reduceMotion.matches?art.plan.liveFrom+6:art.clock;
+  const wind=art.plan.wind||1;
+  // Shared 2D wind-gust field matching the WebGL shader so foreground flora,
+  // weeping willows, fronds and boats all respond to the exact same passing gusts.
+  const h2=(ix,iy)=>{const s=sin(ix*127.1+iy*311.7)*43758.5453;return s-floor(s)};
+  function n2(x,y){
+    const ix=floor(x),iy=floor(y),fx=x-ix,fy=y-iy;
+    const ux=fx*fx*(3-2*fx),uy=fy*fy*(3-2*fy);
+    const a=h2(ix,iy),b=h2(ix+1,iy),c=h2(ix,iy+1),d=h2(ix+1,iy+1);
+    return a+(b-a)*ux+(c-a+(a-b-c+d)*ux)*uy;
+  }
+  function gustAt(x,y,t){
+    const qx=(x/900)*2.4-wind*t*.42,qy=(y/900)*2.4-t*.04;
+    const raw=n2(qx*1.15,qy*1.15)*.65+n2(qx*2.35-wind*t*.28,qy*2.35+t*.07)*.35;
+    const v=min(1,max(0,(raw-.28)/.58));
+    return v*v*(3-2*v);
+  }
   function fleck(x,y,len,w,a,c,alpha){
     const dx=cos(a)*len*.5,dy=sin(a)*len*.5,tx=-sin(a)*w*.5,ty=cos(a)*w*.5;
     g.fillStyle=c;g.globalAlpha=fade*alpha;g.beginPath();
     g.moveTo(x-dx,y-dy);g.lineTo(x+tx,y+ty);g.lineTo(x+dx,y+dy);
     g.lineTo(x+.36*dx-tx,y+.36*dy-ty);g.lineTo(x-.82*dx-tx*.5,y-.82*dy-ty*.5);g.fill();
   }
-  if(afloat.willow){
-    // The twigs hang from fixed points. Wind reaches neighbouring tips in
-    // succession, with a smaller, faster flutter along the edge of each leaf.
-    for(const side of [-1,1])for(let j=0;j<14;j++){
-      const f=.05+.021*j,x0=side<0?f*W:(1-f)*W;
-      const length=(1-1.98*f)*(240+86*sin(j*17+side));
-      const phase=time*1.47-x0/125;
-      const bend=u*(13*sin(phase)+7*sin(time*.74+x0/94));
-      let x=x0,y=0;
-      for(let m=1;m<=20;m++){
-        const t=m/20,xx=x0+12*u*sin(t*3.3)+t*t*bend,yy=length*t;
-        fleck((x+xx)/2,(y+yy)/2,length*.08,1.65*u,Math.atan2(yy-y,xx-x),afloat.willow[0],.83);
-        x=xx;y=yy;
-        const dir=m%2?1:-1;
-        fleck(x+dir*3*u,y,16*u,4.8*u,1.57-dir*.42+.22*sin(phase+t*5)+.14*sin(time*4+j*m),
-          afloat.willow[(j*7+m)%4],.93);
-      }
-    }
-  }
+  // 1. Living Koi in Jardín: burst-and-glide swimming, curved path-following spines,
+  //    depth diving/surfacing, feathering pectoral & split caudal fins, and trailing pond ripples.
   if(pool){
     g.save();g.clip(pool);
-    // Each fish follows the tangent of a looping current. A travelling
-    // wave bends its spine increasingly toward the tail, then fans the fins.
     const shoal=afloat.portrait
-      ? [[.36,408,.105,28,42,.17],[.5,577,.156,65,38,.22],[.661,448,.109,36,33,.19],[.2,671,.091,51,36,.24]]
-      : [[.29,511,.133,48,45,.17],[.5,606,.156,65,38,.22],[.76,527,.127,55,33,.19],[.2,671,.091,51,36,.24]];
-    shoal.forEach(([cx,cy,rx,ry,size,rate],i)=>{
-      const t=time*rate+i*2.31,r=size*u;
-      const x=W*(cx+rx*sin(t)),y=cy+ry*cos(t)+11*sin(2*t);
-      const a=Math.atan2(-ry*sin(t)+22*cos(2*t),W*rx*cos(t));
-      const beat=time*(3.9+i*.37)+i,depth=.74+.17*cos(t*1.6);
-      const spine=v=>.27*v*v*sin(beat+v*3.2);
-      g.save();g.translate(x,y);g.rotate(a);g.scale(r,r);
+      ? [[.34,422,.14,34,42,.21,0],[.52,556,.18,68,38,.25,1],[.68,452,.13,44,34,.23,2],[.26,645,.13,56,37,.27,0],[.58,690,.16,46,32,.24,3]]
+      : [[.14,538,.085,54,44,.20,0],[.85,542,.085,54,40,.23,1],[.21,685,.095,54,36,.25,2],[.79,688,.095,52,35,.22,3],[.50,565,.18,76,42,.21,0]];
+    const koiPos=(cx,cy,rx,ry,i,s)=>[
+      W*(cx+rx*(.72*sin(s)+.28*sin(s*1.618+i*1.7))),
+      cy+ry*(.68*cos(s*.92+i*.8)+.32*sin(s*1.414+i*2.4))
+    ];
+    shoal.forEach(([cx,cy,rx,ry,size,rate,pat],i)=>{
+      const r=size*u;
+      // Analytic burst-and-glide: crisp tail kicks alternate with serene curved glides.
+      const wb=1.12+i*.14,ph=i*2.17;
+      const arc=tt=>tt*rate+.175*(sin(wb*tt+ph)+.34*sin(2*wb*tt+2*ph));
+      const spd=tt=>rate+.175*wb*(cos(wb*tt+ph)+.68*cos(2*wb*tt+2*ph));
+      const sNow=arc(time+i*7.3),vNow=spd(time+i*7.3);
+      const effort=min(1,max(0,(vNow-rate*.38)/(rate*1.55)));
+      const depth=.58+.36*sin(time*(.19+i*.045)+i*2.1); // 0.22 (deep) .. 0.94 (surface)
+      const swimPh=sNow*(12.5+i*1.1)+i*2.3;
+      const bodyArc=r*1.42/max(60,W*rx);
+      // Sample spine along the fish's actual curved trajectory so turns bend the body organically.
+      const N=18,pts=[];
+      for(let j=0;j<=N;j++){
+        const f=j/N,sAt=sNow-f*bodyArc;
+        const [bx,by]=koiPos(cx,cy,rx,ry,i,sAt);
+        const [nx,ny]=koiPos(cx,cy,rx,ry,i,sAt+.012);
+        const ang=atan2(ny-by,nx-bx);
+        const waveAmp=r*(.018+.22*f*f)*(.26+.74*effort);
+        const sway=waveAmp*sin(swimPh-f*4.9);
+        pts.push([bx-sin(ang)*sway,by+cos(ang)*sway,ang,f]);
+      }
+      // Trailing wake & surfacing crescent ripples behind the fish.
+      if(depth>.52||effort>.5){
+        const wakeStr=max(effort*.7,max(0,(depth-.45)*1.4));
+        for(let j=1;j<=5;j++){
+          const age=(j/5+(time*.22+i*.31)%1)%1;
+          const [wx,wy]=koiPos(cx,cy,rx,ry,i,sNow-bodyArc*(.4+age*2.2));
+          const [wnx,wny]=koiPos(cx,cy,rx,ry,i,sNow-bodyArc*(.35+age*2.2));
+          const wa=atan2(wny-wy,wnx-wx);
+          const rad=r*(.28+age*.95);
+          g.strokeStyle=foam;g.lineWidth=max(.9,1.8*u*(1-age*.6));
+          g.globalAlpha=fade*(1-age)*wakeStr*.28;
+          g.beginPath();g.arc(wx,wy,rad,wa+PI-.85,wa+PI+.85);g.stroke();
+        }
+      }
+      const shOff=r*(.06+.14*depth);
+      const vis=.52+.44*depth;
+      // Soft underwater shadow cast on the pond bed.
+      for(let j=N;j>=0;j--){
+        const [px,py,ang,f]=pts[j];
+        const w=r*(.04+.34*Math.pow(sin(PI*min(1,f*.95+.04)),.78)*(1.08-.45*f));
+        fleck(px+shOff*.6,py+shOff,r*.21,w*.95,ang,shadow,.22*(.5+.5*depth));
+      }
+      // Feathering pectoral fins: spread wide while gliding, tuck smoothly during burst kicks.
+      const [fx,fy,fang]=pts[4];
+      const finSpread=.68+.34*(1-effort)+.14*sin(swimPh-.8);
       for(const side of [-1,1]){
-        fleck(-.88,spine(-.88)+side*.092,.58,.19,side*-.35+.5*cos(beat),orange,.78*depth);
-        fleck(.04,side*.19,.4,.13,-side*(.64+.25*sin(beat)),foam,.58*depth);
+        const fa=fang+side*(PI-finSpread);
+        fleck(fx+cos(fa)*r*.21,fy+sin(fa)*r*.21,r*.44,r*.15,fa,pat===2?gold:foam,vis*.56);
       }
-      for(let j=0;j<=24;j++){
-        const v=-.79+j*.056,d=spine(min(0,v)),w=.04+.37*sin(Math.PI*j/25)**.74*(.88+.32*v);
-        fleck(v,d+.095,.21,w,0,shadow,.21);
-        const c=j>20?red:j>15||((i%2)&&j>7&&j<11)?foam:orange;
-        fleck(v,d,.19,w*(1+.085*sin(j*9)),.06*sin(j),c,depth);
-        fleck(v,d-w*.26,.14,.048,0,glint,depth*.39);
+      // Flowing split caudal (tail) fin lagging smoothly behind the tail peduncle.
+      const [tx,ty,tang]=pts[N], [px0,py0]=pts[N-2];
+      const tailAng=atan2(ty-py0,tx-px0);
+      const tailLag=.26*(.3+.7*effort)*sin(swimPh-5.5);
+      for(const side of [-1,1]){
+        const ca=tailAng+side*.28+tailLag;
+        fleck(tx+cos(ca)*r*.25,ty+sin(ca)*r*.25,r*.56,r*.17,ca,pat===1?foam:pat===2?gold:orange,vis*.72);
       }
-      fleck(.48,-.078,.069,.055,0,shadow,.92);
-      g.restore();
-      for(let j=0;j<6;j++){
-        const ph=j*2.4+t*2;
-        fleck(x+r*.84*sin(ph),y+r*.29*cos(j*4+t),r*.42,1.7*u,.03,foam,.17+.12*sin(ph));
+      // Painted koi body segments from tail to head.
+      for(let j=N;j>=0;j--){
+        const [px,py,ang,f]=pts[j];
+        const w=r*(.045+.36*Math.pow(sin(PI*min(1,f*.96+.03)),.76)*(1.12-.48*f));
+        let col=orange;
+        if(pat===0)col=f<.16?red:f<.36||(f>.62&&f<.78)?foam:orange;
+        else if(pat===1)col=f<.22||(f>.42&&f<.66)?red:foam;
+        else if(pat===2)col=f<.18?orange:gold;
+        else col=f<.2?red:f>.52&&f<.66?shadow:foam;
+        fleck(px,py,r*.21,w*(1+.06*sin(j*7)),ang,col,vis);
+        if(j<14&&j>1)fleck(px-sin(ang)*w*.18,py+cos(ang)*w*.18-r*.02,r*.15,w*.24,ang,glint,vis*.34*depth);
       }
+      // Delicate dark eyes near the snout.
+      const [hx,hy,hang]=pts[1];
+      for(const side of [-1,1])fleck(hx-sin(hang)*r*.12*side,hy+cos(hang)*r*.12*side,r*.055,r*.045,hang,shadow,vis*.88);
     });
     g.restore();
   }
-  boats.forEach(({tile,x,y,l,travel},i)=>{
-    const rate=.119+.014*(i%4);
-    const ph=(time-art.plan.liveFrom-6)*rate+(i%2)*Math.PI+.31*sin(i*5);
-    const bob=time*(1.34+.11*i)+i,px=x+travel*sin(ph);
-    const py=y+min(l*.05,5*u)*cos(ph)+min(2.6*u,l*.043)*sin(bob);
-    const heel=.026*sin(bob*.78)+.017*cos(ph);
-    // Trails follow previous hull positions, so the old foam dissipates
-    // behind the boat even as it turns. The dabs spread outward with age.
-    const strength=min(1,travel*rate/(l*.06));
-    const dabs=min(62,max(10,Math.ceil(l*k))),strips=min(34,max(4,Math.ceil(tile.height/4)));
-    for(let j=0;j<dabs;j++){
-      const age=(j/dabs+time*.18)%1,past=ph-rate*age*5.55;
-      const side=j%2?1:-1,speed=abs(cos(past));
-      const stern=Math.tanh(cos(past)*5);
-      const dx=travel*sin(past)-l*(.4+.4*age+.095*sin(j*4))*stern;
-      const dy=min(l*.05,5*u)*cos(past)+side*l*(.025+.19*age)*speed;
-      fleck(x+dx+l*.055*sin(j*12),y+dy+l*.047*sin(j*17+time*.84),
-        l*(.045+.15*speed)*(.85+.35*cos(j*14)),max(1.25,l*.029)*(1-age*.6),.09*sin(j*8)-.11*side*cos(past),
-        j%5?foam:glint,(1-age)*(.15+.68*speed)*strength);
+  // 2. Boats with genuine hydrodynamics: unidirectional sailing, tacking turns,
+  //    or gentle anchor heave, plus true curved Kelvin V-wakes and wave-broken reflections.
+  const t0=art.plan.liveFrom+6;
+  function boatPose(b,i,tt){
+    const {x,y,l,travel,mode,dir,speed}=b;
+    const margin=max(l*1.15,75*u),span=W+2*margin;
+    if(mode==='moored'){
+      const bob=tt*(1.28+.15*(i%5))+i*1.9;
+      const sway=sin(tt*.42+i*2.7)*min(2.2*u,travel*.65);
+      const px=x+sway,py=y+min(1.6*u,l*.16)*sin(bob);
+      const heel=.032*cos(bob)+.018*sin(tt*.55+i);
+      return {px,py,scaleX:dir,heel,spd:0};
     }
-    // A broken reflection shares the boat's bearing but ripples independently.
+    if(mode==='tack'){
+      const rate=(speed||10*u)/max(18*u,travel*1.35);
+      const ph=(tt-t0)*rate+(dir>0?0:PI)+i*.65;
+      const px=x+travel*sin(ph),vx=cos(ph);
+      const py=y+min(l*.04,3.5*u)*cos(ph)+min(1.8*u,l*.032)*sin(tt*1.45+i*2.3);
+      const rawDir=Math.tanh(vx*6.5);
+      const scaleX=(rawDir<0?-1:1)*max(.16,abs(rawDir));
+      const heel=.025*sin(tt*1.1+i)+.038*vx;
+      return {px,py,scaleX,heel,spd:abs(vx)};
+    }
+    // mode === 'sail': continuous unidirectional passage across the water.
+    const vBase=speed||18*u;
+    const dt=tt-t0;
+    const dtMod=dt+.85*sin(dt*.27+i*2.1);
+    const raw=x+dir*vBase*dtMod;
+    const px=(((raw+margin)%span)+span)%span-margin;
+    const swell=px/(95*u)-tt*1.35*wind+i*1.7;
+    const gLoc=gustAt(px,y,tt);
+    const py=y+min(3.2*u,l*.042)*sin(swell)+min(1.4*u,l*.02)*sin(tt*.72+i*3.1);
+    const heel=.032*cos(swell)+dir*(.012+.036*gLoc);
+    return {px,py,scaleX:dir,heel,spd:.75+.25*gLoc};
+  }
+  boats.forEach((b,i)=>{
+    const {tile,l,mode}=b;
+    const pose=boatPose(b,i,time);
+    const {px,py,scaleX,heel,spd}=pose;
+    const dabs=min(56,max(10,Math.ceil(l*k))),strips=min(32,max(4,Math.ceil(tile.height/4)));
+    // Clip wakes and water reflections strictly to open water cells.
+    if(waterClip){g.save();g.clip(waterClip)}
+    if(mode==='moored'){
+      // Gentle concentric water-lapping rings around anchored hulls.
+      for(let j=0;j<2;j++){
+        const age=(time*.28+i*.37+j*.5)%1;
+        g.strokeStyle=foam;g.lineWidth=max(.7,.9*u*(1-age*.6));
+        g.globalAlpha=fade*(1-age)*.34;
+        g.beginPath();g.ellipse(px,py+u,l*(.65+age*1.1),l*(.18+age*.3),0,0,2*PI);g.stroke();
+      }
+    }else{
+      // Curved Kelvin V-wake sampled along the boat's actual past positions.
+      const wakeDur=mode==='tack'?4.2:6.5;
+      for(let j=0;j<dabs;j++){
+        const age=(j/dabs+time*.16)%1;
+        const past=boatPose(b,i,time-age*wakeDur);
+        if(abs(past.px-px)>W*.45)continue; // skip across wrap-around seam
+        const side=j%2?1:-1,sgn=past.scaleX<0?-1:1;
+        const arm=j%3===0?0:side; // two diverging Kelvin arms + centerline froth
+        const wx=past.px-sgn*l*(.38+.18*age)+l*.04*sin(j*11);
+        const wy=past.py+arm*l*(.03+.22*age)*(.5+.5*past.spd)+l*.035*sin(j*17+time*.8);
+        const ang=-arm*sgn*.16+.06*sin(j*8);
+        fleck(wx,wy,l*(.06+.16*past.spd)*(.85+.3*cos(j*13)),max(1.2,l*.028)*(1-age*.55),
+          ang,j%5?foam:glint,(1-age)*(.16+.64*past.spd));
+      }
+    }
+    // Wave-broken reflection matching the boat's current heading, heave and heel.
     const w=tile.width/k,h=tile.height/k;
     for(let j=0;j<strips;j++){
-      const f=(j+.3*sin(j*7+time))/strips,offset=sin(j*2.3+time*2.1+i)*l*(.018+.12*f);
-      g.globalAlpha=fade*(.56+.17*sin(j*19+time*2))*(1-f);
-      const span=.67+.29*sin(j*45+time*.68),start=(1-span)*(.5+.47*sin(j*35));
+      const f=(j+.28*sin(j*6+time*1.3))/strips,offset=sin(j*2.1+time*1.85+i)*l*(.016+.11*f);
+      g.globalAlpha=fade*(.54+.16*sin(j*17+time*1.8))*(1-f);
+      const span=.68+.26*sin(j*37+time*.62),start=(1-span)*(.5+.44*sin(j*29));
+      g.save();g.translate(px+offset,py+f*h*.7);g.scale(scaleX,1);
       g.drawImage(tile,start*tile.width,(1-f)*max(0,tile.height-6),tile.width*span,1,
-        px+w*(start-.5)+offset,py+f*h*.71,w*span,max(.7,l*.014));
+        w*(start-.5),0,w*span,max(.7,l*.014));
+      g.restore();
     }
-    g.save();g.translate(px,py);g.rotate(heel);g.globalAlpha=fade;
+    if(waterClip)g.restore();
+    g.save();g.translate(px,py);g.rotate(heel);g.scale(scaleX,1);g.globalAlpha=fade;
     g.drawImage(tile,-w/2,-h+5/k,w,h);
     g.restore();
-    for(let j=0;j<min(12,dabs*.3);j++){
-      fleck(px+l*.5*sin(j*11),py+u*(1.6+sin(j+time*2)),l*.22,1.8*u,heel,foam,.58);
+    if(mode!=='moored'){
+      if(waterClip){g.save();g.clip(waterClip)}
+      // Bow wave curl & waterline foam right along the moving hull.
+      const sgn=scaleX<0?-1:1;
+      fleck(px+sgn*l*.44,py+1.2*u,l*.28,2.1*u,heel-sgn*.14,foam,.62*spd);
+      for(let j=0;j<min(10,dabs*.25);j++){
+        fleck(px+l*.42*sin(j*11),py+u*(1.5+.8*sin(j+time*1.8)),l*.2,1.6*u,heel,foam,.46);
+      }
+      if(waterClip)g.restore();
     }
   });
+  // 3. Weeping Willow Curtains in Jardín: arc-length-preserving multi-segment chains
+  //    with traveling phase-lagged wind gusts propagating down from bough to tip.
+  if(willows&&willows.length&&willow){
+    const segs=16;
+    for(let d=0;d<3;d++)for(let i=0;i<willows.length;i++){
+      const st=willows[i];
+      if(st.depth!==d)continue;
+      const seg=st.h/segs,baseAlpha=.76+d*.09;
+      let x=st.x0,y=st.y0;
+      for(let m=1;m<=segs;m++){
+        const frac=m/segs;
+        const gLoc=gustAt(x,y,time-frac*.55);
+        const sway=sin(time*(.72+st.stiff*.24)+st.ph-frac*1.55)*(.08+.22*gLoc);
+        const push=-wind*(.04+.46*gLoc)*(.32+.68*frac)/st.stiff;
+        const ang=PI/2+push+sway+st.side*.07*(1-frac);
+        const nx=x+cos(ang)*seg,ny=y+sin(ang)*seg;
+        fleck((x+nx)*.5,(y+ny)*.5,seg*1.12,1.55*u,ang,willow[0],baseAlpha*.82);
+        const dir=m%2?1:-1;
+        const flut=sin(time*3.2+st.seed+m*1.7)*(.04+.16*gLoc);
+        const lAng=ang-dir*.46+flut;
+        const col=st.blossom&&frac<.3&&(m+i)%3===0?st.blossom[(i+m)%st.blossom.length]:willow[min(3,d+((i*5+m)%2))];
+        fleck(nx+cos(lAng)*3.2*u,ny+sin(lAng)*3.2*u,(12+6*(1-frac*.4))*u,(3.6+1.4*(d===2?1:0))*u,lAng,col,baseAlpha*.95);
+        x=nx;y=ny;
+      }
+    }
+  }
+  // 4. Iguazú Framing Jungle Fronds & Broad Leaves flexing heavily in the mist-drafts.
+  if(fronds&&fronds.length){
+    for(const f of fronds){
+      const gLoc=gustAt(f.x,f.y,time);
+      const bob=sin(time*(.58*f.stiff)+f.ph)*(.06+.11*gLoc);
+      const bend=wind*(.04+.22*gLoc)/f.stiff+bob;
+      if(f.type==='frond'){
+        const segs=18,dl=f.l/segs;
+        let px=f.x,py=f.y,ang=f.a+bend*.25;
+        for(let j=1;j<=segs;j++){
+          const t=j/segs;
+          const tipGust=gustAt(px,py,time-t*.42);
+          ang+=f.curl*.066+(wind*.028*tipGust+sin(time*.85*f.stiff+f.ph-t*1.6)*.018)*t;
+          const nx=px+cos(ang)*dl,ny=py+sin(ang)*dl;
+          fleck((px+nx)*.5,(py+ny)*.5,dl*1.15,max(.9*u,f.l*.013*(1-t*.7)),ang,f.lit,.9);
+          const ll=f.l*.27*sin(PI*min(1,.1+t))*(1-t*.35);
+          for(const sg of [-1,1]){
+            const la=ang+sg*(1.04-.44*t)+sin(time*2.6+f.ph+j)*.06*tipGust;
+            fleck(nx+cos(la)*ll*.48,ny+sin(la)*ll*.48+ll*.08,ll,max(1.7*u,ll*.18),la+.1*sg,j%3?f.c:sg>0?f.lit:f.shd,.92);
+          }
+          px=nx;py=ny;
+        }
+      }else{
+        // Broad tropical leaf nodding smoothly on its arching petiole, built from painterly strokes.
+        const a=f.a+bend*.65,dx=cos(a),dy=sin(a),nx=-dy,ny=dx;
+        const sag=f.l*(.14+.09*gLoc+.04*sin(time*.7*f.stiff+f.ph));
+        const spine=t=>[f.x+dx*f.l*t,f.y+dy*f.l*t+sag*t*t];
+        const half=t=>f.w*Math.pow(sin(PI*t),.75)*(1-t*.25);
+        for(let j=1;j<=14;j++){
+          const t=j/15,[sx,sy]=spine(t),h=half(t);
+          const ta=atan2(dy*f.l+2*sag*t,dx*f.l);
+          const jag=1+.08*sin(j*7+f.ph);
+          fleck(sx,sy,f.l*.18,h*2.05*jag,ta,j%4===0?f.shd:f.c,.92);
+          fleck(sx+nx*h*.42,sy+ny*h*.42,h*.92,h*.34,ta+.52,f.lit,.44);
+          fleck(sx-nx*h*.44,sy-ny*h*.44,h*.88,h*.32,ta-.52,f.shd,.48);
+        }
+        for(let j=1;j<=10;j++){
+          const t0=(j-1)/10,t1=j/10,[x0,y0]=spine(t0),[x1,y1]=spine(t1);
+          fleck((x0+x1)*.5,(y0+y1)*.5,hypot(x1-x0,y1-y0)*1.15,max(1.2*u,f.w*.055*(1-t0*.5)),atan2(y1-y0,x1-x0),f.lit,.75);
+        }
+      }
+    }
+  }
+  // 5. Foreground Wildflowers & Tall Meadow Stalks: arc-length-preserving elastic
+  //    cantilevers bowing in unison with passing 2D wind waves.
+  if(flora&&flora.length){
+    for(const fl of flora){
+      const gLoc=gustAt(fl.x,fl.y,time);
+      const sway=sin(time*(1.05*fl.stiff)+fl.ph)*(.06+.14*gLoc);
+      const bend=wind*(.04+.42*gLoc)/fl.stiff+sway;
+      const segs=5,seg=fl.h/segs;
+      let x=fl.x,y=fl.y;
+      for(let m=1;m<=segs;m++){
+        const frac=m/segs;
+        const ang=-PI/2+fl.lean+bend*(.25+.75*frac*frac);
+        const nx=x+cos(ang)*seg,ny=y+sin(ang)*seg;
+        fleck((x+nx)*.5,(y+ny)*.5,seg*1.18,fl.w*(1-frac*.45),ang,m>3?fl.tip:fl.c,.9);
+        x=nx;y=ny;
+      }
+      if(fl.r>0&&fl.bc){
+        const nod=wind*.22*gustAt(x,y,time-.14)+sin(time*2.2+fl.ph)*.08*(.3+.7*gLoc);
+        for(let j=-2;j<=2;j++){
+          const pa=-1.57+fl.lean+bend+nod+j*.56;
+          fleck(x+cos(pa)*fl.r*.38,y+sin(pa)*fl.r*.38,fl.r*1.18,fl.r*.62,pa,fl.bc,.92);
+        }
+        fleck(x,y+fl.r*.18,fl.r*.46,fl.r*.44,0,shadow,.85);
+      }
+    }
+  }
   g.globalAlpha=1;
 }
 

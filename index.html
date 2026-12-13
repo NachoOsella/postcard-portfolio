@@ -871,14 +871,18 @@ function compose(canvas, {place, season, weather, night, seed, aspect, still}) {
       const t=R();
       mark(sunX+rnd(-1,1)*W*(.013+.105*t),375+t*340,rnd(2,41)*u,rnd(1,5)*u,0,sun,(1-t)*R());
     }
-    for(let k=0;k<17;k++){
-      const cx=R()*W,cy=536+R()*391,span=rnd(.13,.43)*W;
-      for(let i=0;i<145;i++){
-        const f=rnd(-.5,.5),xx=cx+span*f,t=(cy-380)/535;
-        const yy=cy-23*t*cos(f*9)+f*span*.13+8*sin(f*15+k),size=cos(f*PI)*t*u;
-        mark(xx,yy+18*size,74*size,33*size,-.06,mix(local('#199a95'),shade,R()*.6),.78);
-        mark(xx,yy+rnd(-4,19)*size,37*size,rnd(1,8)*size,rnd(-.13,.24),milk,R()*.91);
-        if(R()<.3)disc(xx,yy-R()*24*size,1.7*size,milk,.84);
+    // Broad horizontal ocean swells with shaded troughs, harmonized sea-glass crests
+    // and broken painterly whitecaps tapering naturally into perspective.
+    for(let k=0;k<11;k++){
+      const t=(k+.35+R()*.55)/11,cy=455+t*t*420,cx=rnd(.06,.94)*W,span=rnd(.14,.34)*W*(.55+t*.6);
+      const tilt=rnd(-.022,.022),crestCol=local('#2a7c8b'),troughCol=local('#0b243d');
+      for(let i=0;i<56;i++){
+        const f=rnd(-.5,.5),xx=cx+span*f,arch=cos(f*PI);
+        const yy=cy-5*t*arch+f*span*tilt+2*sin(f*6+k),sz=arch*(.38+t*.76)*u;
+        mark(xx,yy+10*sz+rnd(-2,5)*sz,54*sz,11*sz,tilt-.015,mix(troughCol,local('#103251'),.45+R()*.3),.17*arch);
+        mark(xx,yy+2*sz+rnd(-2,3)*sz,46*sz,8.5*sz,tilt+.01,mix(crestCol,local('#136580'),.35+R()*.35),.28*arch);
+        if(abs(f)<.34&&R()<.44)
+          mark(xx+rnd(-8,8)*sz,yy-1*sz+rnd(-2,3)*sz,22*sz*rnd(.4,1.2),rnd(1.1,2.8)*sz,tilt+rnd(-.05,.05),mix(milk,haze,R()*.35),(.26+R()*.38)*arch);
       }
     }
     // A lateen sail tacking cleanly across the open sea to the left of the headland.

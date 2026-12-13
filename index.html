@@ -1736,13 +1736,12 @@ function prepare(o, make) {
   const master=make(W,H);
   const scene=compose(master,o);
   const M=scene.mask,pixels=scene.pixels;delete scene.mask;delete scene.pixels;
-  if(o.still)return {scene,master,plan:null};
   const s=Math.sqrt(W*H/1e6),{sin,cos,atan2,abs,min,max,PI}=Math;
   let state=(Math.imul(o.seed|0,2654435761)>>>0)||7;
   const R=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
   // A pyramid of halvings stands in for the blurred references of each brush size.
   const lv=[{w:W,h:H,d:pixels,k:1,kh:1}];
-  for(let p=1,src=master,w=W,h=H;p<=(o.lite?3:7);p++){
+  for(let p=1,src=master,w=W,h=H;p<=7;p++){
     w=max(2,Math.round(w/2));h=max(2,Math.round(h/2));
     const c=make(w,h),g=c.getContext('2d',{willReadFrequently:true});
     g.imageSmoothingQuality='high';g.drawImage(src,0,0,w,h);
@@ -1789,12 +1788,11 @@ function prepare(o, make) {
     const top=v(ix,iy)+(v(ix+1,iy)-v(ix,iy))*sx,bot=v(ix,iy+1)+(v(ix+1,iy+1)-v(ix,iy+1))*sx;
     return top+(bot-top)*sy;
   }
-  // Every pass is plain paint: one colour per stroke, mixed from the motif at
-  // that brush size. Nothing of the finished picture is ever revealed; the last
-  // passes are simply small enough to carry the detail.
+  // Broad brushes carry one mixed colour. Fine brushes pick up the original
+  // pigment along their path so details emerge only where a stroke lands.
   // sp: spacing, w/l: brush, a: opacity, keep: share of strokes in flat areas,
   // lo/hi: how much detail a brush must find before it is used.
-  const pace=o.small ? .32 : .48;
+  const pace=o.lite ? .52 : o.small ? .38 : .48;
   const layers=[
     {sp:64,w:118,l:240,a:.5,keep:1,start:0,dur:2.6,ord:[.8,.2,.08]},
     {sp:25,w:40,l:92,a:.92,keep:1,start:1.6,dur:5.2,ord:[.55,.35,.15]},
@@ -1807,6 +1805,13 @@ function prepare(o, make) {
     // small enough to carry a window, a wing or a thread of water.
     {sp:1.4,w:2.2,l:5,a:.96,keep:0,lo:9,hi:34,start:30.5,dur:6,ord:[.1,.5,.4],mode:1}
   ];
+  // Keep the washes even on slow devices. Two smaller textured brushes
+  // replace the dense, subpixel passes, with no full-frame reveal.
+  const passes=o.lite ? [
+    ...layers.slice(0,4),
+    {...layers[4],sp:7.6,w:12,l:29,keep:1,mode:1},
+    {...layers[5],sp:5.6,w:9,l:20,keep:.26,mode:1}
+  ] : o.small ? layers.slice(0,7) : layers;
   const levelOf=sp=>min(7,max(0,Math.floor(Math.log2(sp*.5))));
   function load(p,x,y,spread){
     const c=at(p,x,y,[0,0,0]),j=(R()-.5)*spread;
@@ -1821,7 +1826,7 @@ function prepare(o, make) {
   }
   // One stroke of a pass at (x,y), or nothing if this brush has no business there.
   function touch(li,x,y,spread=7){
-    const L=layers[li],sp=L.sp*s,p=levelOf(sp),fine=li>=3;
+    const L=passes[li],sp=L.sp*s,p=levelOf(sp),fine=li>=3;
     if(x<-sp||y<-sp||x>W+sp||y>H+sp)return null;
     const col=load(p,x,y,spread);
     if(L.keep<1){
@@ -1834,11 +1839,8 @@ function prepare(o, make) {
     return [0,x,y,len,wid,ang,li<5?bend(ap,x,y,len,ang,fine):0,R()*997,L.mode||0,L.a*(.88+R()*.12),...col];
   }
   const strokes=[];
-  // On constrained devices the original brushwork is already the finished
-  // picture. Only plan its movement, avoiding the full stroke list and sort.
-  const passes=o.lite?[]:o.small?layers.slice(0,7):layers;
   passes.forEach((L,li)=>{
-    const sp=L.sp*s*(o.small&&li>=4?1.25:1),list=[],off=R()*40;
+    const sp=L.sp*s*(o.small&&!o.lite&&li>=4?1.25:1),list=[],off=R()*40;
     const nx=Math.ceil(W/sp)+1,ny=Math.ceil(H/sp)+1;
     for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
       const x=(i-.5+R())*sp,y=(j-.5+R())*sp,e=touch(li,x,y);
@@ -2065,14 +2067,14 @@ function prepare(o, make) {
   }
   const sunAt=scene.sun&&!wet&&!misty?[scene.sun[0]*W,o.night?.55:o.weather==='dorado'?1:.8]:[0,0];
   return {scene,master,plan:{paint:pack(strokes),retouch:{...pack(retouch),loop},live:{buf:liveBuf,n:ordered.length,glow:ordered.findIndex(glowing)},
-    field:{buf:new Float32Array(field),n:field.length/12},wind:windDir,sun:sunAt,liveFrom:passes.length?passes.at(-3).start*pace:0}};
+    field:{buf:new Float32Array(field),n:field.length/12},wind:windDir,sun:sunAt,liveFrom:passes.at(o.lite?-1:-3).start*pace}};
 }
 function studio() {
   onmessage=({data})=>{
     const result=prepare(data,(w,h)=>new OffscreenCanvas(w,h));
     result.master=result.master.transferToImageBitmap();
     const moving=[result.master];
-    if(result.plan)for(const k of ['paint','retouch','live','field'])moving.push(result.plan[k].buf.buffer);
+    for(const k of ['paint','retouch','live','field'])moving.push(result.plan[k].buf.buffer);
     postMessage(result,moving);
   };
 }
@@ -2446,8 +2448,6 @@ void main(){o=vec4(texture(u_tex,v_uv).rgb,1.);}`;
       gl.uniform1f(primeP.u('u_a'),a);gl.uniform1f(primeP.u('u_flip'),0);
       gl.drawArrays(gl.TRIANGLES,0,3);
     },
-    // Settle the finished picture onto the canvas at once.
-    fill(){onCanvas();blend(false);blit(master,true)},
     strokes(which,start,count){
       if(count<=0)return;
       onCanvas();blend(true);
@@ -2495,12 +2495,13 @@ const sheet=(width,height)=>Object.assign(document.createElement('canvas'),{widt
 const random=Math.random,chooseOne=a=>a[Math.floor(random()*a.length)];
 const constrained=navigator.hardwareConcurrency<=4 || navigator.deviceMemory<=4;
 const compact=()=>paint.clientWidth<=700 || matchMedia('(pointer: coarse)').matches;
-// The software renderer displays the finished canvas and animates a
-// bounded sample of the water, foliage and weather strokes over it.
+// Accumulate the same progressive strokes in 2D, then animate a bounded
+// sample of the water, foliage and weather over the painted surface.
 function flatEasel(canvas){
   const g=canvas.getContext('2d',{alpha:false});
   g.fillStyle='#ece3cf';g.fillRect(0,0,canvas.width,canvas.height);
   const acc=document.createElement('canvas'),a=acc.getContext('2d',{alpha:false});
+  let paintData,colours;
   let W=0,H=0,image=null,look=null,field=[],live=[],wind=1,sun=[0,0];
   const {sin,cos,abs,min,max,floor,pow,atan2,PI}=Math;
   const fract=x=>x-floor(x),h1=n=>fract(sin(n*12.9898)*43758.5453);
@@ -2620,6 +2621,8 @@ function flatEasel(canvas){
       look=s.getImageData(0,0,small.width,small.height);
     },
     load(p){
+      paintData=p.paint.buf;
+      colours=new Uint8Array(paintData.buffer);
       wind=p.wind;sun=p.sun;
       // A software canvas cannot move every stroke: keep an even share of each.
       const F=p.field.buf,fn=p.field.n,every=Math.max(1,Math.ceil(fn/1500));
@@ -2637,7 +2640,29 @@ function flatEasel(canvas){
         v[10]=kind;live.push({v,glow:kind===8||kind===11||kind===15});
       }
     },
-    fill(){a.globalAlpha=1;a.drawImage(image,0,0)},
+    prime(alpha){
+      a.globalAlpha=alpha;a.fillStyle='#ece3cf';a.fillRect(0,0,W,H);a.globalAlpha=1;
+    },
+    strokes(which,start,count){
+      if(!count)return;
+      const f=paintData,b=colours,fine=new Path2D();
+      let textured=false;
+      for(let i=start;i<start+count;i++){
+        const k=i*12,c=k*4+40;
+        if(f[k+7]>.5){
+          dab(fine,f[k],f[k+1],f[k+2]*.5,f[k+3]*.5,f[k+4]);
+          textured=true;
+        }else{
+          a.globalAlpha=f[k+8];
+          a.fillStyle='rgb('+b[c]+','+b[c+1]+','+b[c+2]+')';
+          a.beginPath();dab(a,f[k],f[k+1],f[k+2]*.5,f[k+3]*.5,f[k+4]);a.fill();
+        }
+      }
+      a.globalAlpha=1;
+      if(textured){
+        a.save();a.clip(fine);a.drawImage(image,0,0);a.restore();
+      }
+    },
     present(time,fade,night){
       g.globalAlpha=1;g.drawImage(acc,0,0);
       if(fade<=0)return;
@@ -2735,7 +2760,7 @@ function commission(options,instant=false){
   const budget=lite?420000:small?820000:1900000;
   const ratio=Math.min(devicePixelRatio,lite?1.25:small?1.6:2,Math.sqrt(budget/(w*h)));
   Object.assign(options,{width:Math.round(w*ratio),height:Math.round(h*ratio),aspect:w/h,small,
-    lite,instant:instant||paused||reduceMotion.matches,still:reduceMotion.matches,avoid:avoidRect()});
+    lite,instant:instant||paused,still:reduceMotion.matches,avoid:avoidRect()});
   shown=-1;
   progEl.classList.remove('done');
   progEl.classList.add('busy');
@@ -2746,17 +2771,16 @@ function commission(options,instant=false){
     const blank=gpu.size(options.width,options.height);
     gpu.master(master);
     if(!gpu.keeps)master.close?.();
-    if(plan)gpu.load(plan);
+    gpu.load(plan);
     art={plan,night:options.night?1:0,interval:options.lite?48:small?31:0,clock:0,drawn:0,ri:0,rt:0,liveAt:0,phase:'paint'};
-    if(options.instant||!plan?.paint.n){
+    if(options.instant){
       // Paused or resized: lay every stroke at once, so the picture is the same one.
-      if(!plan?.paint.n)gpu.fill();
-      else{gpu.prime(1);gpu.strokes('paint',0,plan.paint.n)}
-      art.phase='live';art.drawn=plan?.paint.n||0;art.clock=art.liveAt=(plan?.liveFrom??0)+3;progress(1);
+      gpu.prime(1);gpu.strokes('paint',0,plan.paint.n);
+      art.phase='live';art.drawn=plan.paint.n;art.clock=art.liveAt=plan.liveFrom+3;progress(1);
     }
     else if(blank)gpu.prime(1);
     else art.clock=-.9;
-    gpu.present(art.clock,art.phase==='live'&&plan?1:0,art.night);
+    gpu.present(art.clock,art.phase==='live'&&!reduceMotion.matches?1:0,art.night);
     paint.classList.add('ready');
     stop();wake();
   }
@@ -3022,11 +3046,10 @@ function togglePause(){
   paused=!paused;
   pauseControl();
   if(paused)stop();
-  else if(art&&!art.plan)render(true);
   else wake();
 }
 $('#pause-btn').onclick=togglePause;
-reduceMotion.addEventListener('change',()=>{stop();render(true)});
+reduceMotion.addEventListener('change',()=>{stop();render(art?.phase==='live')});
 function syncScene(){
   syncPicker();
   $('#origin').textContent=slips[0].cycle.textContent.toUpperCase();
